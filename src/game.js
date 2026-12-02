@@ -10,8 +10,15 @@ import { Audio } from './audio.js';
 import { Player, ThirdPersonCamera } from './player.js';
 import { Enemies } from './enemies.js';
 import { Building } from './building.js';
+import { Vehicles } from './vehicles.js';
+import { WorldEvents } from './events.js';
+import { Achievements } from './achievements.js';
+import { Companion } from './companion.js';
+import { Settlement } from './settlement.js';
+import { Dungeon } from './dungeon.js';
 import { Events, Inventory, Skills, Interact, Quests, NPCs, ageContainer } from './systems.js';
 import { UI } from './ui.js';
+import { Post } from './post.js';
 import { store } from './store.js';
 import { readSave, writeSave, SAVE_KEY } from './save.js';
 import { pointBlocked } from './collision.js';
@@ -25,7 +32,7 @@ const HAVEN = { x: 75, z: 250 };
 
 export class Game {
   constructor() {
-    this.settings = Object.assign({ shadows: 2048, view: 5, difficulty: 1, fogMul: 1, sens: 1, volume: 0.6, invertY: false, shake: 1, reduceFlash: false, showFps: false }, (() => { try { return JSON.parse(store.get(SET_KEY) || '{}'); } catch (e) { return {}; } })());
+    this.settings = Object.assign({ shadows: 2048, view: 5, difficulty: 1, fogMul: 1, sens: 1, volume: 0.6, invertY: false, grass: 1, post: true, shake: 1, reduceFlash: false, showFps: false }, (() => { try { return JSON.parse(store.get(SET_KEY) || '{}'); } catch (e) { return {}; } })());
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     r.setSize(window.innerWidth, window.innerHeight);
@@ -43,15 +50,23 @@ export class Game {
     this.inv = new Inventory(this); this.skills = new Skills(this);
     this.quests = new Quests(this);
     this.npcs = new NPCs(this);
+    this.events2 = new WorldEvents(this);
+    this.achievements = new Achievements(this);
     this.ui = new UI(this);
     generateWorld();
     this.env = new Environment(this);
+    try { this.post = new Post(this); } catch (e) { console.warn('post-processing unavailable', e); this.post = null; }
+    r.info.autoReset = false;
     this.world = new World(this.scene, this); this.world.radius = this.settings.view;
     this.structures = new Structures(this);
     this.player = new Player(this);
     this.cam = new ThirdPersonCamera(this.camera); this.cam.shakeScale = this.settings.shake;
     this.enemies = new Enemies(this);
     this.build = new Building(this);
+    this.vehicles = new Vehicles(this);
+    this.companion = new Companion(this);
+    this.haven = new Settlement(this);
+    this.dungeon = new Dungeon(this); this.indoors = false;
     this.bags = [];
     this.craftQueue = [];
     this.xp = 0; this.level = 1;
@@ -101,7 +116,10 @@ export class Game {
       const sx = HAVEN.x - 6, sz = HAVEN.z + 4;
       this.player.setPos(sx, terrainHeight(sx, sz) + 0.3, sz); this.player.yaw = Math.PI;
     }
-    this.player.dead = false;
+    this.player.setLook(this.state.look || null);
+    this.player.dead = false; this.player.obj.visible = true;
+    this.vehicles.restore(); this.ui.showVehicleHud(false);
+    this.events2.init(); this.companion.restore(); this.haven.refreshModels();
     this.cam.yaw = this.player.yaw;
     this.world.forceLoadAround(this.player.pos.x, this.player.pos.z);
     this.player.pos.y = Math.max(this.player.pos.y, terrainHeight(this.player.pos.x, this.player.pos.z));
@@ -140,7 +158,7 @@ export class Game {
       I.mouse[e.button] = true;
       if (e.button === 0) { if (this.build.active) this.build.place(); else this.player.primary(this.cam); }
     });
-    window.addEventListener('mouseup', (e) => { I.mouse[e.button] = false; });
+    window.addEventListener('mouseup', (e) => { I.mouse[e.button] = false; if (e.button === 0 && this.running) this.player.release(); });
     window.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('pointerlockerror', () => { if (!this.noLock) { this.noLock = true; this.ui.toast('Mouse capture unavailable here - move the mouse to look around'); } });
     window.addEventListener('mousemove', (e) => {
@@ -172,12 +190,14 @@ export class Game {
     if (code === 'KeyO') { ui.togglePanel('craft'); return; }
     if (ui.open) return;
     if (code.startsWith('Digit')) { const n = +code.slice(5); if (n >= 1 && n <= 8) { if (this.build.active) { ui.pickBuild(n - 1); } else { this.inv.selected = n - 1; ui.refreshHotbar(); } } }
-    if (code === 'KeyE') this.doInteract();
+    if (code === 'KeyE') { if (this.vehicles.driving) this.vehicles.exit(); else this.doInteract(); }
+    if (this.vehicles.driving) return; // driving controls are polled in Vehicles.update
     if (code === 'KeyB') this.build.toggle();
     if (code === 'KeyR' && this.build.active) { this.build.rotOff += this.build.snap ? Math.PI / 2 : Math.PI / 12; }
     if (code === 'KeyG' && this.build.active) { this.build.snap = !this.build.snap; ui.toast(this.build.snap ? 'Snapping ON' : 'Free placement'); }
     if (code === 'KeyX' && this.build.active) this.build.demolish();
     if (code === 'KeyV') this.cam.cycle();
+    if (code === 'KeyQ') this.player.startDodge();
     if (code === 'KeyZ') { this.player.walkToggle = !this.player.walkToggle; ui.toast(this.player.walkToggle ? 'Walk mode' : 'Run mode'); }
     if (code === 'KeyF') this.quickHeal();
     if (code === 'F5') { e.preventDefault(); this.save(); }
@@ -197,6 +217,7 @@ export class Game {
   // ---------------- main loop ----------------
   loop() {
     requestAnimationFrame(this.loop);
+    if (window.__pauseLoop) return; // test harness renders frames itself
     let dt = Math.min(this.clock.getDelta(), 0.05);
     if (!this.running) { this.idleRender(dt); return; }
     this.cam.realDt = dt;
@@ -205,7 +226,7 @@ export class Game {
     if (!frozen) this.update(dt);
     else { this.env.update(0, this.camera.position, this.player.pos); }
     this.input.pressed = {};
-    this.renderer.render(this.scene, this.camera);
+    this.draw(dt);
     this.ui.frame(dt);
     this.perfSample();
   }
@@ -221,6 +242,10 @@ export class Game {
     el.style.display = 'block';
     el.textContent = `${avg.toFixed(1)} ms avg · ${p95.toFixed(1)} ms p95 · ${Math.round(1000 / avg)} fps\n${i.render.calls} draws · ${(i.render.triangles / 1000).toFixed(0)}k tris · ${this.world.chunks.size} chunks · ${this.enemies.list.length} creatures`;
   }
+  draw(dt) {
+    this.renderer.info.reset();
+    if (this.post && this.settings.post) this.post.render(dt); else this.renderer.render(this.scene, this.camera);
+  }
   idleRender(dt) {
     // title screen: slow orbit around Haven
     if (!this._titleInit) { this._titleInit = true; this.world.forceLoadAround(HAVEN.x, HAVEN.z); this.state.time = 1080; }
@@ -232,14 +257,15 @@ export class Game {
     this.world.update(cx, cz, dt, this.state.time);
     this.env.update(dt, this.camera.position, new THREE.Vector3(cx, terrainHeight(cx, cz), cz));
     this.structures.update(dt); this.fx.update(dt);
-    this.renderer.render(this.scene, this.camera);
+    this.draw(dt);
   }
   update(dt) {
     const p = this.player;
     this.state.time += dt * (1 / 1) * 1.0; // 1 game minute per real second
     const day = Math.floor(this.state.time / 1440) + 1;
     if (day !== this.state.stats.days) { this.state.stats.days = day; this.ui.toast(`Day ${day}`); }
-    p.update(dt, this.input, this.cam);
+    if (this.vehicles.driving) { this.vehicles.update(dt); this.cam.vehicle = this.vehicles.driving; }
+    else { this.cam.vehicle = null; p.update(dt, this.input, this.cam); this.vehicles.update(dt); }
     this.cam.update(dt, p);
     this.world.update(p.pos.x, p.pos.z, dt, this.state.time);
     this.env.update(dt, this.camera.position, p.pos);
@@ -249,6 +275,11 @@ export class Game {
     this.build.update(dt);
     this.fx.update(dt);
     this.quests.update(dt);
+    this.events2.update(dt);
+    this.haven.update(dt);
+    this.dungeon.update(dt);
+    this.achievements.update(dt);
+    this.companion.update(dt);
     this.updateSurvival(dt);
     this.updateSpoilage();
     this.updateCrafting(dt);
@@ -256,7 +287,7 @@ export class Game {
     this._promptT = (this._promptT || 0) - dt;
     if (this._promptT <= 0) { this._promptT = 0.1; this.ui.setPrompt(this.currentPromptText()); }
     // safe zone
-    this.safeZone = Math.hypot(p.pos.x - HAVEN.x, p.pos.z - HAVEN.z) < 30;
+    this.safeZone = Math.hypot(p.pos.x - HAVEN.x, p.pos.z - HAVEN.z) < this.haven.safeRadius();
     // autosave
     this._saveT = (this._saveT || 0) + dt;
     if (this._saveT > 90) { this._saveT = 0; this.save(true); }
@@ -266,7 +297,7 @@ export class Game {
     const p = this.player, s = p.stats, st = p.status;
     if (p.dead) return;
     const surv = this.skills.lvl('survival');
-    const mul = (1 - surv * 0.12) * (st.sick > 0 ? 1.5 : 1);
+    const mul = (1 - surv * 0.12) * (st.sick > 0 ? 1.5 : 1) * (this.companion.perk() === 'cook' ? 0.8 : 1);
     const sprint = p.speed > 6 ? 1.6 : 1;
     s.hunger = Math.max(0, s.hunger - dt * 0.045 * mul * sprint);
     s.thirst = Math.max(0, s.thirst - dt * 0.065 * mul * sprint * (s.temp > 28 ? 1.4 : 1));
@@ -298,7 +329,8 @@ export class Game {
     const cold = s.temp < 8; if (cold && !this._warncold) this.ui.toast('You are getting cold - find fire, shelter or warmer clothes'); this._warncold = cold;
     if (dmg > 0) { s.hp -= dmg * dt; if (s.hp <= 0) this.die(st.bleed > 0 ? 'bled out' : s.hunger <= 0 ? 'starved to death' : s.thirst <= 0 ? 'died of thirst' : s.temp < 2 ? 'froze to death' : 'succumbed to illness'); }
     // torches burn out while held
-    const held = this.inv.selectedItem(); if (held && held.id === 'torch') { this._torchT = (this._torchT || 0) + dt; if (this._torchT > 1) { this._torchT = 0; this.inv.wear(held, 1); } }
+    const held = this.inv.selectedItem(); if (held && held.id === 'flashlight' && held.dur > 0) { this._flT = (this._flT || 0) + dt; if (this._flT > 1) { this._flT = 0; held.dur = Math.max(0, held.dur - 1); if (held.dur === 0) this.ui.toast('Flashlight battery is dead. Use a Battery to recharge it.'); this.ui.refreshHotbar(); } }
+    if (held && held.id === 'torch') { this._torchT = (this._torchT || 0) + dt; if (this._torchT > 1) { this._torchT = 0; this.inv.wear(held, 1); } }
     else if (s.hunger > 40 && s.thirst > 40 && s.temp > 5) s.hp = Math.min(p.maxHp, s.hp + dt * (st.wellFed > 0 ? 0.6 : 0.2));
   }
   updateSpoilage() {
@@ -309,8 +341,24 @@ export class Game {
     for (const p of this.build.pieces) if (p.data.items) ageContainer(p.data.items, mins, 0.5); // storage keeps food twice as long
     if (this.ui.open) this.ui.refresh(); else this.ui.refreshHotbar();
   }
-  damagePlayer(d, source, from) {
+  damagePlayer(d, source, from, attacker) {
     const p = this.player; if (p.dead) return;
+    if (p.invulnerable && source !== 'fall' && source !== 'crash') { this.ui.damageNumber(p.pos.clone().setY(p.pos.y + 1.8), 'Dodged'); return; }
+    // blocking melee attacks from the front; a block raised just before the hit is a parry
+    if (p.blocking && from && source !== 'fall' && source !== 'crash' && !(attacker && attacker.ranged)) {
+      const dx = from.x - p.pos.x, dz = from.z - p.pos.z, l = Math.hypot(dx, dz) || 1, [fx, fz] = p.forward();
+      if ((dx * fx + dz * fz) / l > 0.2) {
+        if (performance.now() - (p.blockStart || 0) < 260) {
+          if (attacker) { attacker.stunT = 1.5; attacker.rig.play('hit', 0.4); }
+          this.audio.play('metalhit'); this.feedback('medium'); this.ui.damageNumber(p.pos.clone().setY(p.pos.y + 1.8), 'Parry!', true); this.addXP(2); this.events.emit('parry');
+          return;
+        }
+        p.stats.stamina -= 6 + d * 0.6; this.audio.play('metalhit', { vol: 0.6 });
+        if (p.stats.stamina <= 0) { p.stats.stamina = 0; p.guardBroken = 1.2; p.blocking = false; this.ui.toast('Guard broken!'); }
+        else { d *= 0.25; if (attacker) { attacker.pos.x -= fx * 0.4; attacker.pos.z -= fz * 0.4; } }
+      }
+    }
+    if (this.vehicles.driving && source !== 'crash') { this.vehicles.damageCurrent(d * 0.5); d *= 0.3; }
     const def = this.inv.armor().def;
     const dmg = d * (1 - def / (def + 30)) * this.settings.difficulty;
     p.stats.hp -= dmg;
@@ -321,7 +369,7 @@ export class Game {
     if ((source === 'infected' || source === 'runner' || source === 'brute' || source === 'wolf') && Math.random() < 0.18) { p.status.bleed = 25; this.ui.toast('You are bleeding! Use a bandage (F)'); }
     if ((source === 'infected' || source === 'runner') && Math.random() < 0.06) { p.status.sick = 120; this.ui.toast('You feel feverish... (sick)'); }
     for (const it of Object.values(this.inv.equip)) if (it && it.dur !== undefined) it.dur -= 1;
-    if (p.stats.hp <= 0) this.die(source === 'fall' ? 'fell to your death' : `were killed by ${{ infected: 'the infected', runner: 'a runner', brute: 'a brute', wolf: 'a wolf', boar: 'a wild boar' }[source] || source}`);
+    if (p.stats.hp <= 0) this.die(source === 'fall' ? 'fell to your death' : `were killed by ${{ infected: 'the infected', runner: 'a runner', brute: 'a brute', wolf: 'a wolf', boar: 'a wild boar', bandit: 'a raider', crash: 'a car crash' }[source] || source}`);
   }
   die(reason) {
     const p = this.player; if (p.dead) return;
@@ -329,6 +377,7 @@ export class Game {
     const items = this.inv.slots.filter(Boolean).map(s => ({ ...s }));
     for (const k in this.inv.equip) if (this.inv.equip[k]) { items.push(this.inv.equip[k]); this.inv.equip[k] = null; }
     this.inv.slots.fill(null);
+    if (this.vehicles.driving) { const e = this.vehicles.driving; this.vehicles.driving = null; e.speed = 0; this.vehicles.park(e); this.audio.engine(false); this.ui.showVehicleHud(false); p.obj.visible = true; }
     if (items.length) this.dropBag(p.pos.clone(), items, 'Your Lost Backpack', true);
     this.unlockPointer();
     this.build.active = false; this.ui.hideBuildMenu(); this.build.clearPreview();
@@ -358,6 +407,7 @@ export class Game {
   currentPromptText() {
     const p = this.player; if (p.dead) return '';
     if (this.build.active) return '';
+    if (this.vehicles.driving) return '[E] Exit vehicle';
     const [fx, fz] = p.forward();
     const it = this.interact.nearest(p.pos, fx, fz);
     if (it) return `[E] ${typeof it.label === 'function' ? it.label() : it.label}`;
@@ -403,14 +453,14 @@ export class Game {
     this.audio.play('pickup'); this.addXP(2);
     this.world.depleteNode(node, this.state.time);
   }
-  harvest(node, item, def) {
+  harvest(node, item, def, mult = 1) {
     const kind = node.def.kind;
     const power = def?.tool ? (kind === 'tree' ? def.tool.wood : kind === 'scrap' ? Math.max(def.tool.wood || 0, def.tool.stone || 0, 0.6) : def.tool.stone) ?? 0.2 : (kind === 'tree' ? 0.35 : kind === 'scrap' ? 0.4 : 0.2);
     if (kind === 'ore' && power < 1.5) { this.ui.toast('You need a pickaxe to mine ore'); this.audio.play('stone'); return; }
     const p = new THREE.Vector3(node.x, node.y + (kind === 'tree' ? 1.2 : 0.6), node.z);
     this.audio.play(kind === 'tree' ? 'chop' : kind === 'scrap' ? 'metalhit' : 'stone', { pos: p });
     this.fx.burst(p, kind === 'tree' ? 0x8a6a40 : kind === 'scrap' ? 0x8a5a3a : 0x9a9890, 7, 2.5);
-    node.hp -= 22 * Math.max(0.3, power);
+    node.hp -= 22 * Math.max(0.3, power) * mult;
     // yields per hit
     const bonus = this.skills.lvl('gatherer') * 0.2;
     let n = Math.floor(power * 1.1 + Math.random() * 0.8);
@@ -423,6 +473,7 @@ export class Game {
     if (kind === 'tree' && Math.random() < 0.15) this.inv.addOrDrop('fiber', 1);
     if (item) this.inv.wear(item, 1);
     if (node.hp <= 0) {
+      this.events.emit('harvest', kind);
       if (kind === 'tree') { this.fx.fallTree(node); this.inv.addOrDrop('wood', 3 + Math.floor(power * 2)); }
       else { this.fx.dust(p, 12); if (kind === 'rock') this.inv.addOrDrop('stone', 3); if (kind === 'ore') this.inv.addOrDrop('iron_ore', 2); }
       this.addXP(5);
@@ -456,6 +507,10 @@ export class Game {
       this.inv.equip[slot] = s; from[i] = old || null;
       if (slot === 'head') p.rig.setHat(s.id === 'beanie' ? 'beanie' : s.id === 'hard_hat' ? 'hard_hat' : s.id === 'mil_helmet' ? 'mil_helmet' : null);
       this.updateClothing(); this.audio.play('pickup');
+    } else if (s.id === 'battery') {
+      const fl = this.inv.slots.find(x => x && x.id === 'flashlight' && x.dur < ITEMS.flashlight.dur);
+      if (!fl) { this.ui.toast('No flashlight needs charging'); return; }
+      fl.dur = ITEMS.flashlight.dur; this.consume(from, i); this.audio.play('click'); this.ui.toast('Flashlight recharged');
     } else if (d.type === 'blueprint') {
       this.state.unlocks = this.state.unlocks || {};
       if (this.state.unlocks[d.unlock]) { this.ui.toast('You already know this recipe'); return; }
@@ -479,9 +534,9 @@ export class Game {
     this.updateClothing(); this.ui.refresh();
   }
   updateClothing() {
-    const e = this.inv.equip, rig = this.player.rig;
-    rig.mats.shirt.color.set(e.body ? (e.body.id === 'hide_jacket' ? 0x7a5a3a : e.body.id === 'kevlar' ? 0x3a4030 : 0x7a7a6a) : 0x6a6a5a);
-    rig.mats.pants.color.set(e.legs ? (e.legs.id === 'hide_pants' ? 0x6a4a2a : 0x5a5a5a) : 0x3a4250);
+    const e = this.inv.equip, rig = this.player.rig, L = this.state.look || {};
+    rig.mats.shirt.color.set(e.body ? (e.body.id === 'hide_jacket' ? 0x7a5a3a : e.body.id === 'kevlar' ? 0x3a4030 : 0x7a7a6a) : (L.jacket ?? 0x5a5236));
+    rig.mats.pants.color.set(e.legs ? (e.legs.id === 'hide_pants' ? 0x6a4a2a : 0x5a5a5a) : (L.pants ?? 0x3a4250));
     rig.mats.shoes.color.set(e.feet ? (e.feet.id === 'combat_boots' ? 0x1a1a10 : 0x5a3a20) : 0x2a2018);
   }
   drinkClean(n) { this.player.stats.thirst = Math.min(100, this.player.stats.thirst + n); this.audio.play('drink'); }
@@ -537,7 +592,7 @@ export class Game {
     let c = this.state.containers[id];
     if (!c || (c.refill && this.state.time > c.refill && c.items.every(x => !x))) {
       const seed = hashStr(id) + Math.floor(this.state.time / 4320) * 7919;
-      const n = table === 'military' ? 3 + (seed % 3) : 1 + (seed % 3);
+      const n = table === 'airdrop' ? 5 + (seed % 3) : table === 'military' || table === 'raiders' ? 3 + (seed % 3) : 1 + (seed % 3);
       const items = table ? this.rollLoot(table, seed, n) : [];
       if (quest && !this.state.questItems[quest]) items.unshift({ id: quest, n: 1 });
       const slots = new Array(12).fill(null); items.slice(0, 12).forEach((it, i) => slots[i] = it);
@@ -581,6 +636,19 @@ export class Game {
       this.save(true);
       this.ui.toast(`You slept ${hrs.toFixed(1)} hours. Day ${this.env.dayNumber()}. Game saved.`);
     });
+  }
+  readNote(n) {
+    this.state.notes = this.state.notes || {};
+    const fresh = !this.state.notes[n.id];
+    this.state.notes[n.id] = 1;
+    if (fresh) { this.addXP(15); this.audio.play('pickup'); }
+    this.ui.showNote(n, fresh);
+  }
+  // all compass/map markers: quest target plus dynamic events
+  markers() {
+    const out = []; const q = this.questTarget();
+    if (q) out.push({ ...q, color: '#ff5a4a', quest: true });
+    return out.concat(this.events2.markers());
   }
   questTarget() {
     const q = this.quests;

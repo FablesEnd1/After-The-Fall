@@ -24,56 +24,81 @@ Any static file server works. Three.js is vendored in `vendor/` so no internet c
 |---|---|
 | Mouse | Look around (click the game to capture the mouse) |
 | W A S D | Move · Shift sprint · Space jump/swim up · C or Ctrl crouch · Z walk toggle |
-| Left mouse | Attack, chop, mine, eat/drink selected item, place a structure |
-| Right mouse | Aim the bow or pistol |
+| Left mouse | Attack (hold and release for a heavy attack), chop, mine, eat, cast a fishing line, place a structure |
+| Right mouse | Block with melee (time it to parry) · aim ranged weapons (the rifle zooms) |
+| Q | Dodge roll |
 | E | Interact: pick up, open doors and containers, talk, drink or fill bottles at water |
 | 1–8 / wheel | Hotbar |
 | F | Quick heal |
 | B | Build mode (needs the Building Hammer selected) · R rotate · G snapping · X demolish |
 | Tab/I, O, K, J, M | Inventory, crafting, skills, journal, map |
-| V | Camera distance · F5 quick save · Esc pause |
+| Vehicles | E to inspect or drive · W/S throttle · A/D steer · Space handbrake · H horn · E exit |
+| V | Camera distance · F3 frame time · F5 quick save · Esc pause |
 
 ## Features
 
-**World**
-- 2 km × 2 km procedural world streamed in 64 m chunks, with three terrain LOD levels (skirts hide seams), vegetation LOD rings, time-sliced loading and frustum culling.
-- Hills, northern mountains with snow, a river valley, a lake, forests, and dry plains.
-- Highway and secondary roads with a concrete bridge over the river, plus abandoned cars and trucks you can search.
-- Towns (Millbrook, Ashford, Pinecrest, Southgate Ruins), farmhouses and wilderness cabins, a gas station, a pharmacy, a ranger station, a military checkpoint, a quarry and a radio tower.
-- Buildings you can walk into, with opening doors, windows, furniture and lootable cabinets, fridges, shelves and crates. Loot refills every three in-game days.
-- Day/night cycle (24 real minutes per day), sun and moon shadows, a stars shader, PMREM sky reflections on the water, clouds, fog, rain and thunderstorms with lightning, and wind-animated trees and grass.
+**World & art**
+- 2 km × 2 km procedural world streamed in 64 m chunks, with three terrain detail levels, vegetation LOD rings, time-sliced loading and frustum culling.
+- Per-pixel splat-blended terrain: painted, tileable grass, dirt, rock, sand and snow textures, blended by slope, height and noise, with triplanar rock on cliffs.
+- Leaf-card trees (oak, birch, pine, dead) with bark textures, soft canopy lighting and wind. Textured grass cards are tinted to match the ground, and ivy grows on abandoned houses.
+- Post-processing: HDR with MSAA, bloom, ACES tone mapping, colour grading, vignette, film grain, a low-health desaturation effect and an underwater tint.
+- Procedural sun-lit clouds and a day/night cycle with shadows, stars, fog, rain, storms and lightning. Water reflects the sky.
+- Skinned human characters (one continuous mesh on a bone skeleton) with sculpted heads, hair styles, hands and layered clothing. Infected have glowing eyes and grimy clothes, and raiders wear masks and carry rifles or pistols.
+- Keyframed animation with smooth blending: wind-up, strike and follow-through on melee swings, two-handed chops, stride-matched walking and running, and eating, hammering, gathering and dodge-roll clips.
+- Four seasons of five days each: autumn turns oaks red and birches gold, winter strips the trees and lays snow on the ground (rain becomes snowfall), and the thaw brings it back. Seasons change the temperature and crop growth.
+- Wildlife built as skinned meshes on real skeletons (spine, neck, head, tail, three-segment legs): white-tailed deer with antlers, wolves, boars with tusks, bears and rabbits. Legs use inverse kinematics with planted feet and species-specific walk, trot, gallop and hop gaits; animals graze, look around, twitch their ears, flag their tails, lunge, charge and rear up to attack.
+- Articulated hands with a palm, knuckles, three-segment fingers and a thumb, which close into a grip around held tools and weapons.
+- Extruded sedan and pickup models with glass, chrome, rims and working lights.
+- Towns, cabins, two-storey motels with outside staircases and balconies, a gas station, pharmacy, ranger station, military checkpoint, quarry, radio tower, three raider camps and Bunker 7. Houses have framed windows, chimneys, porches and furniture you can search.
 
 **Survival**
-- Health, hunger, thirst, stamina and body temperature. Temperature depends on time of day, altitude, rain, clothing, shelter and nearby fires.
-- Bleeding, sickness (from dirty water, raw meat and infected bites) and a Well Fed buff, with warnings at 25% before any need starts hurting.
-- Food spoilage: perishables go fresh → stale (2/3 food value) → spoiled (half value, may sicken) → spoiled food, shown as a dot on the icon. Storage boxes keep food twice as long, stacks merge by count-weighted freshness, and spoiled food doubles crop growth as planter fertilizer.
-- Resources are real 3D objects. Trees fall when chopped and leave stumps, rocks and iron ore can be mined, scrap piles salvaged, and berries, fibre, mushrooms, sticks and stones picked up. Everything respawns over time.
-- Water bottles: fill them at the river, then boil the water at a campfire.
+- Health, hunger, thirst, stamina and temperature, with early warnings at 25%.
+- Bleeding, sickness and a Well Fed buff.
+- Food spoilage (fresh, stale, spoiled), storage that slows it, and spoiled food as fertilizer.
+- Resources are 3D objects that respawn over time. Trees fall when chopped.
+- Fishing: cast, wait for a bite, and reel in perch, trout, rare catfish or junk.
 
-**Crafting & progression**
-- 65 items: tools in two tiers, melee weapons, a bow and arrows, a pistol and ammo, armour for four slots, food, medicine and blueprints.
-- 33 recipes across hand crafting, campfire, workbench, forge and advanced workbench, plus a timed crafting queue.
-- XP and levels with seven skills (Strength, Endurance, Survivalist, Gatherer, Craftsman, Marksman, Vitality). Some recipes need a Craftsman level or a blueprint found as loot.
-- NPCs: Marcus (quest giver), Rosa (trader who buys and sells for scrap) and Doc Ellis (healer).
-- A ten-quest storyline with a compass marker, map marker and journal.
+**Combat**
+- Light and heavy (hold-to-charge) melee attacks. Heavy attacks stagger enemies.
+- Blocking, with parries that stun attackers when timed well. Dodge roll with brief invulnerability.
+- Bow, crossbow, pistol, shotgun (spread) and a scoped hunting rifle.
+- Infected (shamblers, runners, brutes), raiders who keep their distance, strafe and shoot, wolf packs, territorial bears, boars that fight back, and deer and rabbits that run away.
+- Creature perception runs at about 8 Hz with line of sight, a short reaction delay and hysteresis. Creatures search your last known position and use grid A* to get around buildings.
 
-**Base building**
-- 25 buildables: wood, stone and metal foundations and walls, doorways, windows, doors, floors and ceilings, roofs, stairs, fences, spike barricades, campfire, workbench, forge, advanced workbench, storage boxes, bed, rain collector, planter and torch post.
-- Green/red placement preview, socket snapping (foundations to foundations, walls to edges, floors and roofs on walls, doors in doorways), free placement with a grid, rotation, collision checks, material costs, a construction animation and demolish with a 50% refund.
-- Beds set your respawn point and let you sleep through the night. Planters grow potatoes and berries. Rain collectors fill bottles.
-- Infected attack structures that block their path, and every fourth night is a **Horde Night** (radio warning the evening before).
+**Vehicles**
+- Repair abandoned cars and pickups with engine parts, refuel them with gas cans, then drive.
+- Arcade physics over terrain and bridges: off-road slowdown, crash damage, running over infected, headlights, horn, trunk storage and spinning wheels.
+- Five upgrades: off-road tires, long-range tank, tuned engine, bull bar and roof lights.
+- Vehicles you move stay where you park them.
 
-**Creatures**
-- Infected (shamblers, fast runners at night, armoured brutes), wolf packs, deer that run away and tire, and wild boars that fight back. Creatures notice you by sight and sound (crouch to stay quiet) and drop loot.
-- Perception runs at about 8 Hz per creature with a line-of-sight check (walls hide you, noise does not), a short reaction delay, and separate thresholds for starting and giving up a chase. Creatures that lose you go to your last known position and search. When one stops making progress it plans a route around buildings with grid A*, and gives up after repeated failures.
+**World events & Haven**
+- Supply airdrops: a plane flies over, the crate parachutes down trailing red smoke, and infected or raiders contest it.
+- Distress calls from 8 named survivors. Rescued survivors move to Haven and add a service: a mechanic, a gunsmith, a hunter with trade stock, a farmer, cook and medic who fill a daily supply crate, a scout who reveals the map, and an engineer who teaches building and grants skill points.
+- A companion: any rescued survivor can travel with you. They fight with a rifle or machete, can be downed and revived, give a role perk (healing, extra hides, fuel savings and more), and comment on what happens.
+- A bounty board at Haven with new contracts every dawn: hunting, culling, raiders, deliveries, airdrops and rescues.
+- 16 lore notes in buildings that piece together what happened. Locations are discovered by visiting them, and the map has fog of war.
+- 25 achievements and lifetime statistics.
+
+**Progression & building**
+- 89 items and 52 recipes across hand crafting, campfire, workbench, forge and advanced workbench. 7 skills, blueprints, a 10-quest storyline and two traders.
+- 25 buildables with a placement preview, socket snapping, collision checks, construction animation and demolish. Horde nights test your defences.
+
+**Interface**
+- A consistent dark field-kit UI with hand-drawn SVG icons for every item and structure.
+- Segmented health with a damage trail, compact food, water and temperature meters, and a stamina bar that appears only when you're using it.
+- A compass with multiple markers, plus a polished inventory, crafting, skills, journal (quests, notes, Haven, records and achievements), map, trade, bounty, vehicle and dialogue screens.
+
+**Haven settlement**
+- Reputation tiers (Newcomer to Hero of Haven) earned by donating, rescuing survivors, bounties, quests and resident requests. Higher tiers give trader discounts and gifts from Marcus.
+- A stockpile that takes food, materials and medicine, and six upgrade projects that get built in the camp and change play: watchtowers with armed guards, a vegetable garden, an infirmary, a workshop (forge and advanced bench), a generator with floodlights (a bigger safe zone that horde nights avoid), and a radio room (more airdrops and distress calls).
+- Residents keep a daily routine: breakfast, work, lunch, evenings by the fire and sleep in the tents. They help build projects and post item requests.
+
+**Bunker 7**
+- A sealed military bunker under the north-eastern hills: fuel and start the generator to restore power, open the armory, read the terminal and logs, and kill the Warden in containment for the prototype case.
 
 **Persistence**
-- Versioned save format with step-by-step migrations, validation before writing, a rolling backup that loads automatically if the main save is damaged, and refusal to load or overwrite a save from a newer version. Saves to `localStorage`: player state, inventory, skills, quests, time and weather, every placed structure (including storage contents and crops), depleted resources, searched containers, door states and dropped bags. Autosaves every 90 s and when you sleep.
-
-**Feel & accessibility**
-- Frame-rate-independent camera and movement smoothing, trauma-based camera shake (summed sines, decayed in real time), and short hit-stop on melee impacts.
-- Settings for camera shake strength, reduced lightning flashing, render distance, shadow quality, difficulty, sensitivity and invert Y.
-- F3 frame-time overlay showing average and 95th-percentile frame time in ms, draw calls, triangles, chunks and creatures.
+- Versioned, validated saves with migrations and an automatic backup.
+- Saves cover the world, structures, vehicles, Haven survivors, the companion, bounties, notes, discoveries and achievements.
 
 ## Tests
 
@@ -105,6 +130,17 @@ src/
   systems.js     inventory, skills, quests, NPCs, interactables, events
   ui.js          HUD, inventory/crafting/skills/journal/map, storage, dialogs, build menu
   collision.js   spatial-hash oriented-box collision, ramps, raycasts
+  vehicles.js    car models, repair/fuel/upgrades, driving physics
+  events.js      airdrops, distress calls, Haven survivors, bounties, discovery
+  companion.js   follower AI, perks, revive, barks
+  settlement.js  Haven reputation, donations, upgrade projects, resident schedules and requests
+  dungeon.js     Bunker 7 entrance, interior, generator, blast door, the Warden
+  animals.js     skinned wildlife meshes, skeletons and IK gaits
+  achievements.js achievements and statistics
+  art.js         tileable noise, painted textures, terrain splat & triplanar materials
+  trees.js       leaf-card tree geometry and foliage materials
+  post.js        bloom and colour-grading post-processing
+  icons.js       SVG item and structure icons
   pathfind.js    grid A* (8-way, no corner cutting, octile heuristic, expansion cap)
   save.js        versioned save format, migrations, validation, backup
   store.js       safe localStorage wrapper

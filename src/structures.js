@@ -6,7 +6,15 @@ import { model, paint, xf } from './models.js';
 import { propMat } from './world.js';
 import { makeBox, addCollider, removeCollider } from './collision.js';
 import { mulberry32, hashStr } from './noise.js';
+import { NOTES } from './data.js';
+const SPECIAL_NOTES = { pharmacy: 'n6', ranger: 'n7', military: 'n8', banditcamp: 'n9', camp: 'n15' };
+const NOTE_POOL = NOTES.filter(n => !Object.values(SPECIAL_NOTES).includes(n.id));
 import { roads, terrainHeight } from './worldgen.js';
+import { foliageAlphaFix } from './trees.js';
+import { buildCar } from './vehicles.js';
+import { artTex } from './art.js';
+let _ivy = null;
+const ivyMat = () => _ivy || (_ivy = foliageAlphaFix(new THREE.MeshStandardMaterial({ map: artTex('leavesOak'), alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, roughness: 0.9 })));
 
 const SIDINGS = ['sidingWhite', 'sidingBlue', 'sidingYellow', 'sidingRed', 'sidingGreen'];
 const carMats = {};
@@ -15,13 +23,13 @@ function carMat(i) {
   return carMats[i] || (carMats[i] = new THREE.MeshStandardMaterial({ vertexColors: true, color: cols[i % 6], roughness: 0.65, metalness: 0.3, flatShading: true }));
 }
 
-class Kit {
+export class Kit {
   constructor(game, b) {
     this.game = game; this.b = b;
     this.group = new THREE.Group();
     this.group.position.set(b.x, b.h, b.z); this.group.rotation.y = b.rot;
     this.cos = Math.cos(b.rot); this.sin = Math.sin(b.rot);
-    this.parts = {}; this.vparts = [];
+    this.parts = {}; this.vparts = []; this.ivyParts = [];
     this.cols = []; this.inter = []; this.doors = []; this.lights = []; this.stations = []; this.extra = [];
     this.ci = 0;
   }
@@ -29,14 +37,15 @@ class Kit {
   box(m, x, y, z, w, h, d, o = {}) {
     const g = boxGeo(w, h, d, o.uv || 2);
     if (o.rx || o.ry || o.rz) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(o.rx || 0, o.ry || 0, o.rz || 0)));
-    g.translate(x, y + h / 2, z);
+    g.translate(x, y + (this.yo || 0) + h / 2, z);
     (this.parts[m] = this.parts[m] || []).push(g);
     if (o.col !== false) this.collider(x, y, z, w / 2, d / 2, h, o.ry || 0, o);
     return g;
   }
   collider(x, y, z, hx, hz, h, ry = 0, o = {}) {
     const [wx, wz] = this.w(x, z);
-    const c = addCollider(makeBox(wx, this.b.h + y, wz, hx, hz, this.b.h + y + h, this.b.rot + ry, { noStand: o.noStand, noCam: o.noCam, building: this.b.id }));
+    const yo = this.yo || 0;
+    const c = addCollider(makeBox(wx, this.b.h + y + yo, wz, hx, hz, this.b.h + y + yo + h, this.b.rot + ry, { noStand: o.noStand, noCam: o.noCam, ramp: o.ramp, building: this.b.id }));
     this.cols.push(c); return c;
   }
   vmodel(name, x, z, ry = 0, y = 0, s = 1, col = null) {
@@ -47,16 +56,23 @@ class Kit {
     return g;
   }
   container(modelName, x, z, ry, loot, label, opts = {}) {
-    const col = { cabinet: [0.5, 0.25, 1], fridge: [0.4, 0.35, 1.8], crate: [0.45, 0.35, 0.7], milcrate: [0.55, 0.3, 0.6], toolbox: [0.35, 0.18, 0.4], medcab: [0.45, 0.22, 1.6], shelf: [0.6, 0.22, 1.8] }[modelName] || [0.4, 0.4, 0.8];
+    if (modelName === 'barrelc') modelName = 'barrel';
+    const col = { barrel: [0.35, 0.35, 0.9], cabinet: [0.5, 0.25, 1], fridge: [0.4, 0.35, 1.8], crate: [0.45, 0.35, 0.7], milcrate: [0.55, 0.3, 0.6], toolbox: [0.35, 0.18, 0.4], medcab: [0.45, 0.22, 1.6], shelf: [0.6, 0.22, 1.8] }[modelName] || [0.4, 0.4, 0.8];
     this.vmodel(modelName, x, z, ry, opts.y || 0, 1, col);
     const id = this.b.id + '_c' + (this.ci++);
     const [wx, wz] = this.w(x, z);
     this.inter.push(this.game.interact.add({ x: wx, y: this.b.h + (opts.y || 0) + 0.6, z: wz, r: 1.8, id, kind: 'container',
       label: () => (this.game.containerEmpty(id) ? `${label} (empty)` : `Search ${label}`), action: () => this.game.openContainer(id, loot, label, opts.quest) }));
   }
+  note(x, z, y, noteId) {
+    const paper = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.004, 0.3), new THREE.MeshStandardMaterial({ color: 0xe8e0c8, roughness: 0.9, emissive: 0x302a18 }));
+    paper.position.set(x, y + 0.004, z); paper.rotation.y = Math.random() * 3; this.group.add(paper);
+    const [wx, wz] = this.w(x, z); const n = NOTES.find(n => n.id === noteId);
+    this.inter.push(this.game.interact.add({ x: wx, y: this.b.h + y + 0.4, z: wz, r: 1.6, id: this.b.id + '_note', kind: 'note', label: () => (this.game.state.notes || {})[noteId] ? `Read "${n.title}"` : 'Read Note', action: () => this.game.readNote(n) }));
+  }
   door(x, z, ry, width = 1.0, height = 2.15, m = 'planks') {
     const pivot = new THREE.Group();
-    pivot.position.set(x - Math.cos(ry) * width / 2, 0.12, z + Math.sin(ry) * width / 2);
+    pivot.position.set(x - Math.cos(ry) * width / 2, 0.12 + (this.yo || 0), z + Math.sin(ry) * width / 2);
     pivot.rotation.y = ry;
     const mesh = new THREE.Mesh(boxGeo(width, height, 0.06, 1), mat(m));
     mesh.position.set(width / 2, height / 2, 0); mesh.castShadow = true; mesh.receiveShadow = true;
@@ -68,7 +84,7 @@ class Kit {
     if (d.open) { d.angle = -1.6; pivot.rotation.y = ry - 1.6; col.enabled = false; }
     d.base = ry;
     const [wx, wz] = this.w(x, z);
-    this.inter.push(this.game.interact.add({ x: wx, y: this.b.h + 1, z: wz, r: 1.8, id, kind: 'door', label: () => d.open ? 'Close Door' : 'Open Door',
+    this.inter.push(this.game.interact.add({ x: wx, y: this.b.h + (this.yo || 0) + 1, z: wz, r: 1.8, id, kind: 'door', label: () => d.open ? 'Close Door' : 'Open Door',
       action: () => { d.open = !d.open; d.col.enabled = !d.open; this.game.state.doors[id] = d.open; this.game.audio.play('door'); } }));
     this.doors.push(d);
     return d;
@@ -88,6 +104,14 @@ class Kit {
       seg(cur, s0, 0, H);
       if (o.y0 > 0) seg(s0, s1, 0, o.y0);
       seg(s0, s1, o.y1, H);
+      // frames around windows and doors
+      if (!this.noTrim && (o.glass || o.y0 === 0) && t <= 0.3) {
+        const fw = 0.08, fd = t + 0.06, tm = o.glass ? 'trim' : 'trimDark';
+        const fr = (a, y, wA, h) => axis === 'x' ? this.box(tm, a, y, c, wA, h, fd, { col: false, uv: 1 }) : this.box(tm, c, y, a, fd, h, wA, { col: false, uv: 1 });
+        fr(o.at - o.w / 2 - fw / 2, o.y0, fw, o.y1 - o.y0); fr(o.at + o.w / 2 + fw / 2, o.y0, fw, o.y1 - o.y0);
+        fr(o.at, o.y1, o.w + fw * 2, fw);
+        if (o.glass) fr(o.at, o.y0 - 0.06, o.w + fw * 3, 0.07); // sill
+      }
       if (o.glass) {
         const mid = o.at;
         if (axis === 'x') this.box(o.boarded ? 'plankDark' : 'glass', mid, o.y0, c, o.w, o.y1 - o.y0, 0.04, { uv: 1 });
@@ -121,6 +145,26 @@ class Kit {
     }
     this.collider(0, H, 0, w / 2, d / 2, 0.3, 0, { noStand: true });
     this.box('interior', 0, H - 0.02, 0, w - 0.1, 0.05, d - 0.1, { col: false, uv: 3 }); // ceiling
+    // fascia boards along the eaves and corner trim
+    for (const s of [-1, 1]) this.box('trimDark', s * (w / 2 + overhang - 0.02), H - 0.12, 0, 0.06, 0.16, d + overhang * 2, { col: false, uv: 1 });
+    if (!this.noTrim) for (const sx of [-1, 1]) for (const sz of [-1, 1]) this.box('trim', sx * (w / 2 - 0.02), 0, sz * (d / 2 - 0.02), 0.14, H, 0.14, { col: false, uv: 1 });
+    this.roofInfo = { w, d, H, rise };
+  }
+  chimney(x, z, base, height) { this.box('brick', x, base, z, 0.6, height, 0.6, { col: false, uv: 1 }); this.box('concrete', x, base + height, z, 0.72, 0.1, 0.72, { col: false, uv: 1 }); }
+  porch(at, d, H, m = 'shingles') { // small roof over the front door on two posts
+    this.box(m, at, H - 0.55, d / 2 + 0.75, 2.2, 0.08, 1.5, { col: false, rx: 0.18, noStand: true });
+    for (const sx of [-1, 1]) this.box('trim', at + sx * 0.95, 0, d / 2 + 1.35, 0.1, H - 0.5, 0.1, { uv: 1 });
+  }
+  ivy(x, z, ry, y0, h, w) { // patch of creeping leaves on a wall face
+    const rng = Math.random; const n = Math.round(w * h * 5);
+    for (let i = 0; i < n; i++) {
+      const g = new THREE.PlaneGeometry(0.55 + rng() * 0.4, 0.55 + rng() * 0.4);
+      g.rotateZ(rng() * Math.PI); g.translate((rng() - 0.5) * w, y0 + Math.pow(rng(), 1.6) * h, 0.03 + rng() * 0.05);
+      g.rotateY(ry); g.translate(x, 0, z);
+      const k = 0.8 + rng() * 0.3, col = new Float32Array(g.attributes.position.count * 3).fill(0).map((_, j) => (j % 3 === 2 ? 0.75 : 0.95) * k);
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      this.ivyParts.push(g);
+    }
   }
   flatRoof(w, d, H, m = 'concrete') { this.box(m, 0, H, 0, w + 0.3, 0.25, d + 0.3, { noStand: true }); }
   finish(scene) {
@@ -129,6 +173,10 @@ class Kit {
       const g = mergeGeometries(geos, false);
       const mesh = new THREE.Mesh(g, mat(m));
       mesh.castShadow = m !== 'glass'; mesh.receiveShadow = true;
+      this.group.add(mesh);
+    }
+    if (this.ivyParts.length) {
+      const mesh = new THREE.Mesh(mergeGeometries(this.ivyParts, false), ivyMat()); mesh.castShadow = true;
       this.group.add(mesh);
     }
     if (this.vparts.length) {
@@ -148,6 +196,10 @@ export class Structures {
     const rng = mulberry32(hashStr(b.id));
     const fn = this['b_' + (b.type2 || b.type)] || this.b_house;
     fn.call(this, k, rng, b);
+    // lore notes: fixed ones at story locations, random ones in ordinary buildings
+    const t = b.type2 || b.type;
+    if (SPECIAL_NOTES[t]) k.note(t === 'camp' ? -3 : t === 'banditcamp' ? 2.5 : 0.6, t === 'camp' ? 5.5 : t === 'banditcamp' ? -3 : 0.4, t === 'camp' ? 0 : 0.17, SPECIAL_NOTES[t]);
+    else if (['house', 'house2', 'cabin', 'shop', 'garage', 'ruin'].includes(t) && hashStr(b.id + 'n') % 100 < 40) k.note((rng() - 0.5) * (b.w - 3), (rng() - 0.5) * (b.d - 3), 0.17, NOTE_POOL[hashStr(b.id) % NOTE_POOL.length].id);
     k.finish(this.scene);
     this.doors.push(...k.doors);
     for (const s of k.stations) this.game.stations.push(s);
@@ -190,6 +242,19 @@ export class Structures {
     return f;
   }
 
+  decorate(k, rng, b, H, doorAt, cabin = false) {
+    const { w, d } = b, ri = k.roofInfo;
+    if (rng() < 0.7) k.chimney(w / 2 - 1.0, -d / 4, H - 0.2, (ri ? ri.rise : 1.5) + 1.0);
+    if (!cabin && rng() < 0.6) k.porch(doorAt, d, H);
+    // overgrowth: the world has been abandoned for months
+    const faces = [[0, d / 2 + 0.11, 0], [0, -d / 2 - 0.11, Math.PI], [w / 2 + 0.11, 0, Math.PI / 2], [-w / 2 - 0.11, 0, -Math.PI / 2]];
+    for (const [fx, fz, ry] of faces) if (rng() < 0.55) {
+      const along = ry === 0 || ry === Math.PI ? w : d, off = (rng() - 0.5) * along * 0.5;
+      const x = fx + (Math.abs(Math.sin(ry)) < 0.5 ? off : 0), z = fz + (Math.abs(Math.sin(ry)) > 0.5 ? off : 0);
+      k.ivy(x, z, ry, 0, 1.2 + rng() * (H - 0.8), 1.2 + rng() * 2);
+    }
+    if (rng() < 0.5) k.vmodel('tire', w / 2 + 0.8, d / 2 - 1, rng() * 3, 0.15);
+  }
   // ---------- generic house ----------
   houseShell(k, rng, b, opt) {
     const { w, d } = b; const H = opt.H || 2.9, t = 0.2;
@@ -216,10 +281,71 @@ export class Structures {
     k.box('concrete', doorAt, -0.3, d / 2 + 0.55, 1.6, 0.42, 0.9, { uv: 1 });
     return H;
   }
+  // two-storey roadside motel: rooms on both floors, an outside staircase up the east end and a balcony walkway
+  b_motel(k, rng, b) {
+    const { w, d } = b, H = 3.0, t = 0.2, F = 3.1, rooms = 3, rw = w / rooms;
+    const wm = ['sidingYellow', 'brick', 'sidingWhite'][Math.floor(rng() * 3)];
+    k.box('concrete', 0, -0.6, 0, w + 0.1, 0.6, d + 0.1, { col: false });
+    k.box('floor', 0, 0, 0, w, 0.15, d, { uv: 2 });
+    k.box('floor', 0, H, 0, w, F - H, d, { uv: 2 }); // upper floor slab (and ground-floor ceiling)
+    for (const lvl of [0, 1]) {
+      k.yo = lvl * F;
+      const front = [], back = [];
+      for (let i = 0; i < rooms; i++) {
+        const cx = -w / 2 + rw * (i + 0.5);
+        front.push({ at: cx - 0.9, w: 1.0, y0: 0, y1: 2.2 }, { at: cx + 1.1, w: 1.3, y0: 0.95, y1: 2.0, glass: true, boarded: rng() < 0.4 });
+        back.push({ at: cx, w: 0.9, y0: 1.25, y1: 2.0, glass: true, boarded: rng() < 0.5 });
+      }
+      k.wall(wm, 'x', -w / 2, w / 2, d / 2 - t / 2, H, t, front);
+      k.wall(wm, 'x', -w / 2, w / 2, -d / 2 + t / 2, H, t, back);
+      k.wall(wm, 'z', -d / 2 + t, d / 2 - t, -w / 2 + t / 2, H, t, []);
+      k.wall(wm, 'z', -d / 2 + t, d / 2 - t, w / 2 - t / 2, H, t, []);
+      for (let i = 1; i < rooms; i++) k.wall('interior', 'z', -d / 2 + t, d / 2 - t, -w / 2 + rw * i, H, 0.12, []);
+      for (let i = 0; i < rooms; i++) k.door(-w / 2 + rw * (i + 0.5) - 0.9, d / 2 - t / 2, 0, 1.0, 2.15, lvl ? 'trimDark' : 'planks');
+      // room numbers
+      for (let i = 0; i < rooms; i++) k.box('trim', -w / 2 + rw * (i + 0.5) - 0.9, 2.35, d / 2 + 0.01, 0.3, 0.18, 0.02, { col: false, uv: 1 });
+    }
+    k.yo = 0;
+    k.box('concrete', 0, F + H, 0, w + 0.5, 0.25, d + 0.5, { noStand: true });
+    k.box('trimDark', 0, F + H + 0.25, d / 2 + 0.2, w + 0.5, 0.35, 0.1, { col: false, uv: 1 });
+    // balcony walkway, posts and railing
+    const bz = d / 2 + 0.95;
+    k.box('concrete', 0, F - 0.15, bz, w, 0.15, 1.7, { uv: 1 });
+    for (let x = -w / 2 + 0.2; x <= w / 2; x += w / 6) k.box('trimDark', x, 0, d / 2 + 1.7, 0.14, F - 0.15, 0.14, { uv: 1 });
+    k.box('trimDark', 0, F + 0.95, d / 2 + 1.75, w, 0.07, 0.08, { col: false, uv: 1 });
+    for (let x = -w / 2 + 0.3; x < w / 2; x += 0.45) k.box('trimDark', x, F, d / 2 + 1.75, 0.04, 0.95, 0.04, { col: false, uv: 1 });
+    k.collider(0, F, d / 2 + 1.75, w / 2, 0.05, 1.0, 0, { noCam: true });
+    k.collider(-w / 2 - 0.05, F, bz, 0.05, 0.85, 1.0, 0, { noCam: true });
+    // outside staircase: rises from the back-east corner to a landing that joins the balcony
+    const sx = w / 2 + 0.85, z0 = -d / 2 + 0.4, z1 = d / 2 + 0.1, L = z1 - z0, N = 14;
+    for (let i = 0; i < N; i++) k.box('concrete', sx, 0, z0 + (i + 0.5) * L / N, 1.4, (i + 1) * F / N, L / N, { col: false, uv: 1 });
+    k.collider(sx, 0, (z0 + z1) / 2, 0.7, L / 2, F, 0, { ramp: true });
+    k.box('concrete', sx, F - 0.15, bz, 1.5, 0.15, 1.7, { uv: 1 });
+    k.box('concrete', sx, 0, bz, 0.3, F - 0.15, 0.3, { uv: 1 });
+    k.box('trimDark', sx + 0.72, 0, (z0 + z1) / 2, 0.06, F + 1.0, 0.06, { col: false, uv: 1 });
+    k.box('trimDark', sx + 0.72, F / 2 + 0.95, (z0 + z1) / 2, 0.06, 0.06, L + 0.3, { col: false, uv: 1, rx: -Math.atan2(F, L) });
+    k.collider(sx + 0.75, 0, (z0 + z1) / 2 + 0.85, 0.05, L / 2 + 0.85, F + 1.0, 0, { noCam: true });
+    k.collider(sx, F, bz + 0.85, 0.75, 0.05, 1.0, 0, { noCam: true });
+    // sign on a pole by the road
+    k.box('trimDark', -w / 2 - 1.5, 0, d / 2 + 3.5, 0.14, 4.2, 0.14, { uv: 1 });
+    k.box('sidingRed', -w / 2 - 1.5, 4.2, d / 2 + 3.5, 2.6, 0.9, 0.12, { col: false, uv: 1 });
+    k.box('trim', -w / 2 - 1.5, 4.35, d / 2 + 3.57, 2.2, 0.55, 0.02, { col: false, uv: 1 });
+    // rooms: beds, cabinets, loot; the best stash is upstairs
+    for (const lvl of [0, 1]) for (let i = 0; i < rooms; i++) {
+      const cx = -w / 2 + rw * (i + 0.5), y = lvl * F + 0.15;
+      k.vmodel('bed_old', cx + 1.0, -d / 2 + 1.4, 0, y, 1); k.collider(cx + 1.0, lvl * F, -d / 2 + 1.4, 0.6, 1.0, 0.7);
+      if (rng() < 0.7) k.vmodel('chair', cx - 1.6, -0.5, rng() * 3, y, 1);
+      const upstairsStash = lvl === 1 && i === 1;
+      if (upstairsStash) k.container('milcrate', cx - 1.4, -d / 2 + 0.8, 0.1, 'military', 'Duffel Bag', { y });
+      else if (rng() < 0.75) k.container(rng() < 0.5 ? 'cabinet' : 'fridge', cx - 1.5, -d / 2 + 0.7, 0, lvl ? 'house' : rng() < 0.5 ? 'kitchen' : 'house', 'Room ' + (lvl + 1) + '0' + (i + 1), { y });
+    }
+    k.vmodel('barrel', w / 2 + 2.6, -d / 2 + 1, 0, 0, 1, [0.32, 0.32, 0.9]);
+  }
   b_house(k, rng, b) {
     const wallMat = rng() < 0.2 ? 'brick' : SIDINGS[Math.floor(rng() * SIDINGS.length)];
     const H = this.houseShell(k, rng, b, { wallMat });
     k.gableRoof(b.w, b.d, H, 0.45, 0.55, 'shingles', wallMat);
+    this.decorate(k, rng, b, H, 0);
     // interior
     const { w, d } = b;
     k.container('cabinet', -w / 2 + 0.7, -d / 2 + 0.5, 0, 'house', 'Cabinet');
@@ -234,6 +360,7 @@ export class Structures {
     const wallMat = rng() < 0.3 ? 'brick' : SIDINGS[Math.floor(rng() * SIDINGS.length)];
     const H = this.houseShell(k, rng, b, { wallMat, backDoor: true, doorAt: -1.5 });
     k.gableRoof(b.w, b.d, H, 0.45, 0.5, 'shingles', wallMat);
+    this.decorate(k, rng, b, H, -1.5);
     const { w, d } = b;
     // interior partition along x at z=0 with doorway
     k.wall('interior', 'x', -w / 2 + 0.2, w / 2 - 0.2, -0.5, H, 0.12, [{ at: 1.5, w: 1.0, y0: 0, y1: 2.2 }]);
@@ -251,6 +378,7 @@ export class Structures {
   b_cabin(k, rng, b) {
     const H = this.houseShell(k, rng, b, { wallMat: 'planks', noFrontWin: true, H: 2.6 });
     k.gableRoof(b.w, b.d, H, 0.5, 0.75, 'plankDark', 'planks');
+    this.decorate(k, rng, b, H, 0, true);
     k.container('crate', -b.w / 2 + 0.7, -b.d / 2 + 0.6, 0.2, 'camping', 'Supply Crate');
     k.vmodel('bed_old', b.w / 2 - 0.8, -0.4, 0, 0.15, 1, [0.6, 1.0, 0.7]);
     k.vmodel('table', -0.6, 0.8, 0.3, 0.15, 1, [0.7, 0.45, 0.8]);
@@ -383,6 +511,27 @@ export class Structures {
     k.box('planks', 18, 4.5, 14, 3.6, 0.2, 3.6); k.box('plankDark', 18, 4.7, 15.7, 3.6, 1, 0.1, { col: false });
     for (let i = 0; i < 3; i++) k.vmodel('truck', -12 + i * 7, -20 + (i % 2) * 2, 0.2 * i, 0, 1, [1.2, 3.9, 3]);
   }
+  b_banditcamp(k, rng, b) {
+    const { w, d } = b;
+    // scrap-metal palisade with a gap facing +z
+    const seg = (x, z, ry, len) => k.box(rng() < 0.5 ? 'rust' : 'metal', x, 0, z, len, 2.0 + rng() * 0.6, 0.15, { ry, rz: (rng() - 0.5) * 0.08, uv: 2 });
+    for (let x = -w / 2; x < w / 2; x += 2.6) { seg(x + 1.3, -d / 2, 0, 2.7); if (Math.abs(x + 1.3) > 4) seg(x + 1.3, d / 2, 0, 2.7); }
+    for (let z = -d / 2; z < d / 2; z += 2.6) { seg(-w / 2, z + 1.3, Math.PI / 2, 2.7); seg(w / 2, z + 1.3, Math.PI / 2, 2.7); }
+    // burnt-out cars as barricades at the gate
+    for (const [x, z, r] of [[-6, d / 2 + 3, 0.3], [6.5, d / 2 + 2.5, -0.4]]) { const c = buildCar('car', 2, true); c.group.position.set(x, 0, z); c.group.rotation.y = Math.PI / 2 + r; k.group.add(c.group); k.collider(x, 0, z, 2.1, 0.95, 1.5, Math.PI / 2 + r); }
+    for (const [x, z, r] of [[-9, -6, 0.2], [8, -8, -0.3], [-8, 7, 1.2], [9, 5, 2.4]]) k.vmodel('tent', x, z, r, 0, 1.4, [1.5, 1.5, 2]);
+    this.addFire(k, 0, 0, 0, 1.1);
+    for (const [x, z] of [[-1.8, 1.4], [1.9, -1.2], [1.4, 1.9]]) k.vmodel('crate', x, z, rng() * 3, 0, 0.8);
+    // watchtower
+    for (const [x, z] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]]) k.box('plankDark', w / 2 - 4 + x, 0, -d / 2 + 4 + z, 0.2, 5, 0.2, { uv: 1 });
+    k.box('planks', w / 2 - 4, 5, -d / 2 + 4, 3.2, 0.2, 3.2); k.box('rust', w / 2 - 4, 5.2, -d / 2 + 5.5, 3.2, 1.1, 0.1, { col: false });
+    // flag
+    k.box('metal', -w / 2 + 3, 0, -d / 2 + 3, 0.08, 6, 0.08, { uv: 1 }); k.box('clothTan', -w / 2 + 3.6, 5.1, -d / 2 + 3, 1.2, 0.8, 0.02, { col: false });
+    k.container('crate', -3, -d / 2 + 2, 0, 'raiders', 'Raider Stash');
+    k.container('milcrate', 4, -d / 2 + 2, 0, 'raiders', 'Weapons Crate');
+    k.container('barrelc', -w / 2 + 2, 2, 0, 'raiders', 'Supply Barrel');
+    for (let i = 0; i < 6; i++) k.vmodel('barrel', -w / 2 + 1.5 + (i % 3) * 0.7, d / 2 - 2 - Math.floor(i / 3) * 0.7, 0, 0, 1, [0.32, 0.32, 0.9]);
+  }
   b_tower(k, rng, b) {
     // lattice tower
     const Ht = 32;
@@ -416,9 +565,9 @@ export class Structures {
   b_camp(k, rng, b) {
     const { w, d } = b;
     // palisade with gate on +z side
-    const post = (x, z) => k.box('planks', x, 0, z, 0.35, 3 + rng() * 0.4, 0.35, { uv: 1 });
-    for (let x = -w / 2; x <= w / 2; x += 1.2) { post(x, -d / 2); if (Math.abs(x) > 3) post(x, d / 2); }
-    for (let z = -d / 2; z <= d / 2; z += 1.2) { post(-w / 2, z); post(w / 2, z); }
+    const post = (x, z) => k.vmodel('palisadelog', x + (rng() - 0.5) * 0.06, z + (rng() - 0.5) * 0.06, rng() * 6.28, -0.1 - rng() * 0.35, 1, [0.3, 0.3, 3.3]);
+    for (let x = -w / 2; x <= w / 2; x += 0.56) { post(x, -d / 2); if (Math.abs(x) > 3) post(x, d / 2); }
+    for (let z = -d / 2 + 0.56; z < d / 2; z += 0.56) { post(-w / 2, z); post(w / 2, z); }
     // gate frame
     for (const gx of [-3.4, 3.4]) k.box('plankDark', gx, 0, d / 2, 0.45, 3.7, 0.45, { uv: 1 }); k.box('plankDark', 0, 3.4, d / 2, 7.4, 0.35, 0.35, { col: false });
     // tents & structures
@@ -438,7 +587,12 @@ export class Structures {
     k.vmodel('bed_old', 9, -9, 0.1, 0, 1, [0.6, 1.0, 0.7]); k.vmodel('bed_old', 6.5, -9, -0.1, 0, 1, [0.6, 1.0, 0.7]);
     k.vmodel('medcab', 10.5, -11, 0, 0, 1, [0.45, 0.22, 1.6]);
     // misc
-    for (const [x, z] of [[-18, -16], [-17, -16.5], [18, 16], [-18, 15]]) k.vmodel('barrel', x, z, 0, 0, 1, [0.32, 0.32, 0.9]);
+    for (const [x, z] of [[-18, -16], [-17, -16.5], [21, -17], [-21, -17.5]]) k.vmodel('barrel', x, z, 0, 0, 1, [0.32, 0.32, 0.9]);
+    // Haven stockpile: donations go here and fund camp projects
+    for (const [x, z, r, sc] of [[7, -17.4, 0.1, 1], [8.1, -17.2, -0.2, 1], [7.5, -17.3, 0.3, 0.8], [9.1, -17.6, 0.5, 0.9]]) k.vmodel('crate', x, z, r, x === 7.5 ? 0.7 : 0, sc);
+    k.vmodel('sandbags', 6.2, -18.2, 0.2, 0, 0.8); k.vmodel('milcrate', 9.6, -16.5, 1.4, 0, 1);
+    k.collider(8.2, 0, -17.3, 1.8, 0.6, 1.2);
+    { const [sx, sz] = k.w(8, -16.2); k.inter.push(this.game.interact.add({ x: sx, y: b.h + 0.8, z: sz, r: 2.2, id: 'haven_stock', kind: 'container', label: () => `Haven Stockpile · donate & build (${this.game.haven.tierInfo().name})`, action: () => this.game.ui.openHaven('donate') })); }
     k.vmodel('powerpole', -20, 0, 0, 0, 1);
     for (const [x, z] of [[-4, 3], [4, -3], [3, 4], [-3, -4]]) k.vmodel('chair', x, z, Math.atan2(-x, -z), 0, 1);
     k.vmodel('truck', -14, 14, 1.4, 0, 1, [1.2, 3.9, 3]);
@@ -446,18 +600,33 @@ export class Structures {
     this.game.npcs.ensure(b);
     // a stash box for the player
     k.container('crate', -6, -6, 0.3, 'camping', 'Camp Supply Crate');
+    // bounty board
+    k.box('plankDark', -4, 0, 9, 0.12, 2.2, 0.12, { uv: 1 }); k.box('plankDark', -1.6, 0, 9, 0.12, 2.2, 0.12, { uv: 1 });
+    k.box('planks', -2.8, 1.0, 9, 2.6, 1.3, 0.08, { uv: 1 });
+    for (let i = 0; i < 5; i++) k.box('trim', -3.8 + i * 0.5, 1.2 + (i % 2) * 0.4, 9.05, 0.32, 0.4, 0.01, { col: false, uv: 1 });
+    { const [bx, bz] = k.w(-2.8, 9.6); k.inter.push(this.game.interact.add({ x: bx, y: b.h + 1, z: bz, r: 2.0, id: 'bounty_board', kind: 'board', label: () => `Bounty Board (${this.game.events2.bountySummary()})`, action: () => this.game.ui.openBounties() })); }
+    // Haven supply crate, filled every morning by the survivors who live here
+    k.vmodel('milcrate', 3, -4, 0.2, 0, 1.2, [0.66, 0.36, 0.7]);
+    { const [cx, cz] = k.w(3, -4); k.inter.push(this.game.interact.add({ x: cx, y: b.h + 0.8, z: cz, r: 1.8, id: 'haven_crate', kind: 'container', label: () => this.game.events2.crateLabel(), action: () => this.game.events2.openCrate() })); }
   }
   // ---------- props ----------
   buildProp(p) {
     const b = { id: p.id, x: p.x, z: p.z, rot: p.rot, h: p.bridge ? p.h + 0.06 : terrainHeight(p.x, p.z) };
     const k = new Kit(this.game, b);
-    const g = model(p.type === 'truck' ? 'truck' : p.color === 2 ? 'car_burnt' : 'car');
-    const mesh = new THREE.Mesh(g, p.type === 'truck' ? carMat(5) : carMat(p.color));
-    mesh.castShadow = true; mesh.receiveShadow = true; mesh.rotation.z = (hashStr(p.id) % 7 - 3) * 0.01;
-    k.group.add(mesh);
-    if (p.type === 'truck') { k.collider(0, 0, 0, 1.2, 3.9, 3); k.container('crate', 0, -4.5, 0, 'garage', 'Truck Cargo'); }
-    else { k.collider(0, 0, 0, 0.95, 2.1, 1.5); const id = p.id + '_trunk'; const [wx, wz] = k.w(0, -2.3);
-      k.inter.push(this.game.interact.add({ x: wx, y: b.h + 0.8, z: wz, r: 1.6, id, kind: 'container', label: () => this.game.containerEmpty(id) ? 'Car Trunk (empty)' : 'Search Car Trunk', action: () => this.game.openContainer(id, 'garage', 'Car Trunk') })); }
+    const V = this.game.vehicles, vs = this.game.state.vehicles && this.game.state.vehicles[p.id];
+    if (vs && vs.moved) { k.finish(this.scene); return k; } // this car is now a live vehicle somewhere else
+    const kind = p.type === 'truck' ? 'pickup' : 'car', burnt = p.color === 2 && kind === 'car';
+    const car = buildCar(kind, p.color, burnt);
+    car.group.rotation.z = (hashStr(p.id) % 7 - 3) * 0.01;
+    k.group.add(car.group);
+    const half = car.length / 2;
+    k.collider(0, 0, 0, 0.95, half - 0.05, 1.6);
+    const tid = p.id + '_trunk'; const [tx, tz] = k.w(0, -half - 0.4);
+    k.inter.push(this.game.interact.add({ x: tx, y: b.h + 0.8, z: tz, r: 1.6, id: tid, kind: 'container', label: () => this.game.containerEmpty(tid) ? 'Trunk (empty)' : (kind === 'pickup' ? 'Search Truck Bed' : 'Search Car Trunk'), action: () => this.game.openContainer(tid, 'garage', kind === 'pickup' ? 'Truck Bed' : 'Car Trunk') }));
+    if (!burnt) {
+      const [dx, dz] = k.w(1.3, 0.3);
+      k.inter.push(this.game.interact.add({ x: dx, y: b.h + 1, z: dz, r: 1.8, id: p.id + '_door', kind: 'vehicle', label: () => { const st = V.st(p.id, p); return V.canDrive(st) ? `Drive ${kind === 'pickup' ? 'Pickup' : 'Car'}` : `Inspect ${kind === 'pickup' ? 'Pickup' : 'Car'} (condition ${Math.round(st.cond)}%, fuel ${Math.round(st.fuel)}%)`; }, action: () => { const st = V.st(p.id, p); if (V.canDrive(st)) V.driveFromProp(p.id, p); else V.inspect(p.id, p); } }));
+    }
     k.finish(this.scene);
     return k;
   }

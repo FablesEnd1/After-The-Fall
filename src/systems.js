@@ -144,7 +144,7 @@ export class Quests {
     this.done.push(q.id); this.active = null; this.progress = {};
     this.game.addXP(q.reward.xp);
     for (const k in q.reward.items) this.game.inv.addOrDrop(k, q.reward.items[k]);
-    this.game.ui.toast(`Quest complete: ${q.name}`); this.game.audio.play('quest');
+    this.game.ui.toast(`Quest complete: ${q.name}`); this.game.audio.play('quest'); this.game.events.emit('quest', q.id);
     this.game.ui.refresh();
     return true;
   }
@@ -196,7 +196,7 @@ export class NPCs {
       rig.root.position.set(x, y, z);
       this.game.scene.add(rig.root);
       const npc = { id, def: d, rig, x, y, z, yaw: Math.random() * 6 };
-      npc.inter = this.game.interact.add({ x, y: y + 1, z, r: 2.5, id: 'npc_' + id, kind: 'npc', label: () => `Talk to ${d.name} (${d.title})${this.marker(id)}`, action: () => this.talk(npc) });
+      npc.inter = this.game.interact.add({ x, y: y + 1, z, r: 2.5, id: 'npc_' + id, kind: 'npc', label: () => `Talk to ${d.name} (${d.title})${this.marker(id)}${this.game.haven.tag(npc)}${this.game.haven.requestFor(id) ? ' 📦' : ''}`, action: () => this.talk(npc) });
       this.list.push(npc);
     }
   }
@@ -208,18 +208,10 @@ export class NPCs {
   }
   talk(npc) {
     const g = this.game;
+    g.haven.wake(npc);
     g.player.rig.play('interact', 0.5);
     npc.rig.play('interact', 0.8);
     g.ui.openDialog(npc);
   }
-  update(dt) {
-    const p = this.game.player.pos;
-    for (const n of this.list) {
-      const dx = p.x - n.x, dz = p.z - n.z, d = Math.hypot(dx, dz);
-      const target = d < 8 ? Math.atan2(dx, dz) : n.yaw;
-      let diff = target - n.rig.root.rotation.y; while (diff > Math.PI) diff -= Math.PI * 2; while (diff < -Math.PI) diff += Math.PI * 2;
-      n.rig.root.rotation.y += diff * Math.min(1, dt * 3);
-      if (d < 80) n.rig.update(dt, { speed: 0, ground: true });
-    }
-  }
+  update(dt) { /* movement, schedules and animation are driven by Settlement */ }
 }

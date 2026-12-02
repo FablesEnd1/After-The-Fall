@@ -69,7 +69,33 @@ export const ITEMS = {
   bp_ammo:     { name: 'Blueprint: Ammo', icon: '📜', type: 'blueprint', stack: 1, unlock: 'ammo' },
   bp_kevlar:   { name: 'Blueprint: Scrap Vest', icon: '📜', type: 'blueprint', stack: 1, unlock: 'scrap_vest' },
   bp_medkit:   { name: 'Blueprint: Medkit', icon: '📜', type: 'blueprint', stack: 1, unlock: 'medkit' },
+  bp_shotgun:  { name: 'Blueprint: Shotgun', icon: '📜', type: 'blueprint', stack: 1, unlock: 'shotgun' },
+  bp_rifle_ammo: { name: 'Blueprint: Rifle Rounds', icon: '📜', type: 'blueprint', stack: 1, unlock: 'rifle_ammo' },
   bp_stew:     { name: 'Recipe: Hearty Stew', icon: '📜', type: 'blueprint', stack: 1, unlock: 'stew' },
+  // vehicles
+  engine_parts: { name: 'Engine Parts', icon: '⚙️', type: 'resource', stack: 20, desc: 'Repairs a vehicle (+25% condition). Inspect a car to use.' },
+  gas_can:      { name: 'Gas Can', icon: '⛽', type: 'resource', stack: 10, desc: 'Refuels a vehicle (+40 fuel).' },
+  offroad_tires: { name: 'Off-road Tires', icon: '', type: 'resource', stack: 1, desc: 'Vehicle upgrade: much less slowdown off the road.' },
+  big_tank:      { name: 'Long-range Tank', icon: '', type: 'resource', stack: 1, desc: 'Vehicle upgrade: uses 40% less fuel.' },
+  tuned_engine:  { name: 'Tuned Engine Kit', icon: '', type: 'resource', stack: 1, desc: 'Vehicle upgrade: faster acceleration and top speed.' },
+  bull_bar:      { name: 'Reinforced Bull Bar', icon: '', type: 'resource', stack: 1, desc: 'Vehicle upgrade: plough through infected and shrug off crashes.' },
+  roof_lights:   { name: 'Roof Light Bar', icon: '', type: 'resource', stack: 1, desc: 'Vehicle upgrade: far brighter headlights.' },
+  flashlight:    { name: 'Flashlight', icon: '', type: 'tool', stack: 1, tool: {}, dmg: 5, speed: 1, dur: 600, model: 'flashlight', light: true, desc: 'A bright beam that follows your aim. Battery drains while held.' },
+  battery:       { name: 'Battery', icon: '', type: 'resource', stack: 20, desc: 'Recharges a flashlight (use with it in your hotbar).' },
+  // new weapons & ammo
+  crossbow:      { name: 'Crossbow', icon: '🏹', type: 'weapon', stack: 1, dmg: 60, ranged: 'xbow', ammo: 'bolt', dur: 220, model: 'crossbow', desc: 'Silent, heavy-hitting. Slow to reload.' },
+  bolt:          { name: 'Crossbow Bolt', icon: '➹', type: 'ammo', stack: 40 },
+  shotgun:       { name: 'Pump Shotgun', icon: '🔫', type: 'weapon', stack: 1, dmg: 16, pellets: 8, ranged: 'shotgun', ammo: 'shells', dur: 260, model: 'shotgun', desc: 'Devastating up close.' },
+  shells:        { name: 'Shotgun Shells', icon: '🔴', type: 'ammo', stack: 40 },
+  hunting_rifle: { name: 'Hunting Rifle', icon: '🔭', type: 'weapon', stack: 1, dmg: 95, ranged: 'rifle', ammo: 'rifle_ammo', dur: 300, model: 'rifle', desc: 'Scoped. Hold right mouse to zoom.' },
+  rifle_ammo:    { name: 'Rifle Rounds', icon: '🟡', type: 'ammo', stack: 40 },
+  // fishing
+  fishing_rod:   { name: 'Fishing Rod', icon: '🎣', type: 'tool', stack: 1, tool: {}, dmg: 3, speed: 1, dur: 150, model: 'rod', desc: 'Face water and click to cast. Click again when the float dips.' },
+  raw_fish:      { name: 'Raw Perch', icon: '🐟', type: 'food', spoil: 900, stack: 20, food: { hunger: 8, sick: 0.35 }, desc: 'Cook it at a campfire.' },
+  raw_trout:     { name: 'Raw Trout', icon: '🐠', type: 'food', spoil: 900, stack: 20, food: { hunger: 12, sick: 0.35 } },
+  raw_catfish:   { name: 'Raw Catfish', icon: '🐡', type: 'food', spoil: 900, stack: 10, food: { hunger: 18, sick: 0.35 }, desc: 'A rare catch.' },
+  cooked_fish:   { name: 'Grilled Fish', icon: '🍣', type: 'food', spoil: 2400, stack: 20, food: { hunger: 30, health: 6 } },
+  old_boot:      { name: 'Old Boot', icon: '👢', type: 'resource', stack: 10, desc: 'Worth a little leather.' },
   // quest
   medical_supplies:  { name: 'Medical Supplies', icon: '🧰', type: 'quest', stack: 1, desc: 'Doc Ellis needs these.' },
   radio_manual:      { name: 'Radio Manual', icon: '📘', type: 'quest', stack: 1, desc: 'Schematics for the tower transmitter.' },
@@ -94,6 +120,11 @@ export const RECIPES = [
   { out: 'cooked_meat', in: { raw_meat: 1 }, time: 4, station: 'campfire' },
   { out: 'baked_potato', in: { potato: 1 }, time: 4, station: 'campfire' },
   { out: 'clean_water', in: { dirty_water: 1 }, time: 4, station: 'campfire' },
+  { out: 'cooked_fish', in: { raw_fish: 1 }, time: 4, station: 'campfire' },
+  { out: 'cooked_fish', qty: 2, in: { raw_trout: 1 }, time: 5, station: 'campfire' },
+  { out: 'cooked_fish', qty: 3, in: { raw_catfish: 1 }, time: 6, station: 'campfire' },
+  { out: 'fishing_rod', in: { wood: 4, rope: 2, fiber: 4 }, time: 3 },
+  { out: 'leather', in: { old_boot: 2 }, time: 2 },
   { out: 'charcoal', qty: 2, in: { wood: 3 }, time: 3, station: 'campfire' },
   { out: 'stew', in: { cooked_meat: 1, baked_potato: 1, clean_water: 1, mushroom: 1 }, time: 6, station: 'campfire', unlock: 'stew' },
   { out: 'bow', in: { wood: 12, rope: 3, leather: 2 }, time: 6, station: 'workbench' },
@@ -103,6 +134,16 @@ export const RECIPES = [
   { out: 'hide_boots', in: { leather: 3, rope: 1 }, time: 4, station: 'workbench' },
   { out: 'beanie', in: { cloth: 4, fiber: 4 }, time: 4, station: 'workbench' },
   { out: 'empty_bottle', in: { scrap: 3 }, time: 2, station: 'workbench' },
+  { out: 'crossbow', in: { wood: 10, rope: 3, metal: 5 }, time: 8, station: 'workbench' },
+  { out: 'bolt', qty: 5, in: { wood: 2, metal: 1, fiber: 1 }, time: 3, station: 'workbench' },
+  { out: 'engine_parts', in: { metal: 4, electronics: 1, duct_tape: 1 }, time: 6, station: 'workbench' },
+  { out: 'flashlight', in: { metal: 3, electronics: 1, duct_tape: 1 }, time: 5, station: 'workbench' },
+  { out: 'battery', qty: 2, in: { chemicals: 1, metal: 1, scrap: 2 }, time: 4, station: 'workbench' },
+  { out: 'offroad_tires', in: { leather: 6, metal: 8, rope: 2 }, time: 8, station: 'workbench' },
+  { out: 'bull_bar', in: { metal: 18, duct_tape: 2 }, time: 8, station: 'forge' },
+  { out: 'big_tank', in: { metal: 14, duct_tape: 2, gas_can: 1 }, time: 8, station: 'forge' },
+  { out: 'tuned_engine', in: { engine_parts: 3, electronics: 2, metal: 6 }, time: 10, station: 'advbench', skill: ['craftsman', 1] },
+  { out: 'roof_lights', in: { electronics: 3, metal: 4, battery: 2 }, time: 8, station: 'advbench' },
   { out: 'metal', qty: 2, in: { iron_ore: 2, charcoal: 1 }, time: 4, station: 'forge' },
   { out: 'metal', qty: 1, in: { scrap: 5 }, time: 3, station: 'forge' },
   { out: 'iron_axe', in: { metal: 8, wood: 5, rope: 1 }, time: 6, station: 'forge', skill: ['craftsman', 1] },
@@ -113,6 +154,10 @@ export const RECIPES = [
   { out: 'gunpowder', qty: 3, in: { charcoal: 2, chemicals: 1 }, time: 4, station: 'advbench' },
   { out: 'pistol', in: { metal: 20, electronics: 1, duct_tape: 2, wood: 4 }, time: 10, station: 'advbench', unlock: 'pistol', skill: ['craftsman', 2] },
   { out: 'ammo', qty: 8, in: { metal: 2, gunpowder: 2 }, time: 4, station: 'advbench', unlock: 'ammo' },
+  { out: 'shotgun', in: { metal: 22, wood: 6, duct_tape: 2 }, time: 10, station: 'advbench', unlock: 'shotgun', skill: ['craftsman', 2] },
+  { out: 'shells', qty: 6, in: { metal: 1, gunpowder: 2, cloth: 1 }, time: 4, station: 'advbench', unlock: 'shotgun' },
+  { out: 'rifle_ammo', qty: 5, in: { metal: 2, gunpowder: 3 }, time: 5, station: 'advbench', unlock: 'rifle_ammo' },
+  { out: 'gas_can', in: { chemicals: 2, charcoal: 3, scrap: 4 }, time: 6, station: 'advbench' },
   { out: 'medkit', in: { bandage: 2, antibiotics: 1, herbal: 1 }, time: 6, station: 'advbench', unlock: 'medkit' },
   { out: 'signal_booster', in: { transmitter_parts: 1, radio_manual: 1, electronics: 5, metal: 15 }, time: 12, station: 'advbench', skill: ['craftsman', 2] },
 ];
@@ -151,13 +196,17 @@ for (const k in BUILDABLES) BUILDABLES[k].id = k;
 export const LOOT = {
   house: [['canned_food', 6, 1, 2], ['soda', 5, 1, 2], ['cloth', 8, 1, 4], ['bandage', 4, 1, 2], ['scrap', 8, 2, 6], ['empty_bottle', 5, 1, 1],
     ['duct_tape', 3, 1, 1], ['chemicals', 3, 1, 2], ['electronics', 1.5, 1, 1], ['beanie', 1, 1, 1], ['bat', 0.8, 1, 1], ['antibiotics', 1, 1, 1],
-    ['torch', 2, 1, 2], ['rope', 3, 1, 2], ['ammo', 0.6, 2, 5], ['bp_stew', 0.4, 1, 1], ['clean_water', 3, 1, 1]],
+    ['torch', 2, 1, 2], ['rope', 3, 1, 2], ['battery', 1.5, 1, 2], ['flashlight', 0.5, 1, 1], ['ammo', 0.6, 2, 5], ['bp_stew', 0.4, 1, 1], ['clean_water', 3, 1, 1]],
   kitchen: [['canned_food', 8, 1, 3], ['soda', 6, 1, 2], ['clean_water', 5, 1, 2], ['potato', 4, 1, 3], ['empty_bottle', 4, 1, 2], ['mushroom', 2, 1, 2], ['bp_stew', 0.6, 1, 1]],
   garage: [['scrap', 10, 3, 8], ['metal', 5, 2, 5], ['duct_tape', 5, 1, 2], ['electronics', 3, 1, 2], ['rope', 4, 1, 2], ['hammer', 1, 1, 1], ['machete', 0.7, 1, 1],
-    ['hard_hat', 1, 1, 1], ['chemicals', 4, 1, 2], ['gunpowder', 1, 1, 3], ['bp_kevlar', 0.5, 1, 1]],
+    ['hard_hat', 1, 1, 1], ['chemicals', 4, 1, 2], ['gunpowder', 1, 1, 3], ['bp_kevlar', 0.5, 1, 1], ['engine_parts', 2.5, 1, 1], ['gas_can', 2.5, 1, 1], ['shells', 0.8, 2, 5], ['battery', 2, 1, 2], ['offroad_tires', 0.35, 1, 1], ['bull_bar', 0.25, 1, 1]],
   medical: [['bandage', 8, 1, 3], ['antibiotics', 5, 1, 2], ['medkit', 2, 1, 1], ['herbal', 3, 1, 2], ['chemicals', 3, 1, 2], ['bp_medkit', 0.8, 1, 1]],
   military: [['ammo', 8, 4, 10], ['mre', 6, 1, 2], ['medkit', 3, 1, 1], ['kevlar', 1.2, 1, 1], ['mil_helmet', 1.5, 1, 1], ['combat_boots', 2, 1, 1],
-    ['bp_pistol', 1.5, 1, 1], ['bp_ammo', 1.5, 1, 1], ['fire_axe', 1.2, 1, 1], ['gunpowder', 4, 2, 5], ['electronics', 5, 1, 3], ['metal', 5, 3, 8], ['pistol', 0.4, 1, 1]],
+    ['bp_pistol', 1.5, 1, 1], ['bp_ammo', 1.5, 1, 1], ['fire_axe', 1.2, 1, 1], ['gunpowder', 4, 2, 5], ['electronics', 5, 1, 3], ['metal', 5, 3, 8], ['pistol', 0.4, 1, 1], ['rifle_ammo', 3, 3, 8], ['shells', 3, 3, 8], ['hunting_rifle', 0.5, 1, 1], ['bp_shotgun', 0.8, 1, 1], ['bp_rifle_ammo', 0.8, 1, 1], ['gas_can', 2, 1, 1]],
+  airdrop: [['mre', 5, 1, 3], ['medkit', 4, 1, 2], ['ammo', 5, 6, 14], ['rifle_ammo', 4, 4, 10], ['shells', 4, 4, 10], ['bolt', 3, 5, 10], ['kevlar', 1.5, 1, 1], ['mil_helmet', 1.5, 1, 1],
+    ['hunting_rifle', 1.2, 1, 1], ['shotgun', 1, 1, 1], ['crossbow', 1, 1, 1], ['bp_shotgun', 1.2, 1, 1], ['bp_rifle_ammo', 1.2, 1, 1], ['bp_pistol', 1, 1, 1], ['electronics', 3, 2, 4], ['engine_parts', 2, 1, 2], ['gas_can', 2, 1, 2], ['antibiotics', 2, 1, 3]],
+  raiders: [['ammo', 6, 3, 8], ['rifle_ammo', 4, 2, 6], ['shells', 3, 2, 6], ['scrap', 8, 5, 15], ['metal', 5, 3, 8], ['canned_food', 4, 1, 3], ['bandage', 4, 1, 3], ['gunpowder', 3, 1, 4],
+    ['electronics', 2, 1, 2], ['gas_can', 2, 1, 1], ['engine_parts', 1.5, 1, 1], ['pistol', 0.6, 1, 1], ['hunting_rifle', 0.4, 1, 1], ['machete', 1, 1, 1], ['bp_shotgun', 0.6, 1, 1], ['duct_tape', 3, 1, 2]],
   camping: [['canned_food', 4, 1, 2], ['rope', 5, 1, 3], ['cloth', 5, 1, 3], ['torch', 4, 1, 2], ['arrow', 3, 3, 8], ['berries', 4, 2, 5], ['leather', 3, 1, 3], ['clean_water', 3, 1, 1]],
 };
 
@@ -174,6 +223,7 @@ export const SKILLS = {
 // ===== Quests =====
 // objective types: have(item,n) / craft(item,n) / build(kind|id,n) / kill(type,n) / loot(n) / visit(loc) / talk(npc)
 export const QUESTS = [
+  // (side content: bounty board, airdrops, survivors to rescue, raider camps)
   { id: 'q1', giver: 'marcus', name: 'First Steps', text: "You're lucky you woke up at all. Out here you need tools before anything. Gather wood, stone and fiber, then make yourself a stone axe.",
     obj: [{ t: 'have', item: 'wood', n: 10, label: 'Gather 10 Wood' }, { t: 'have', item: 'stone', n: 8, label: 'Gather 8 Stone' }, { t: 'craft', item: 'stone_axe', n: 1, label: 'Craft a Stone Axe' }],
     reward: { xp: 120, items: { canned_food: 2, clean_water: 1, bandage: 2 } } },
@@ -206,10 +256,65 @@ export const QUESTS = [
     reward: { xp: 2000, items: { kevlar: 1, medkit: 3 } } },
 ];
 
+// Lore notes found in the world (journal > Notes)
+export const NOTES = [
+  { id: 'n1', title: 'Fridge note', text: "Mom - went to the school to get Lily. Roads are jammed. If you see this, go to Grandpa's cabin by the lake. Don't wait for us. Love you." },
+  { id: 'n2', title: 'Emergency broadcast (transcript)', text: "...residents are advised to remain indoors. Do not approach individuals displaying aggression, fever or disorientation. Evacuation points are being established at... [static]" },
+  { id: 'n3', title: 'Diary, day 12', text: "Ate the last of the rice. Heard screaming from the Hendersons' again last night, then nothing. I keep the lights off. They come to the lights." },
+  { id: 'n4', title: 'Shopping list', text: "Batteries. Bleach. Canned anything. Ammo (Dave's). Antibiotics if the pharmacy's still open - it won't be." },
+  { id: 'n5', title: 'Scrawled on cardboard', text: "THEY HEAR YOU RUNNING. WALK. CROUCH. STAY OUT OF THE OPEN AT NIGHT." },
+  { id: 'n6', title: 'Pharmacist log', text: "Military came through and took most of the antivirals. Left us with nothing. Locked the rest in the back room safe. Code is my daughter's birthday. God forgive me for the ones I turned away." },
+  { id: 'n7', title: 'Ranger station memo', text: "Tower 7 transmitter failed again after the storm. Spare boards were requisitioned by the Army checkpoint NE of the quarry. Manual is in the desk drawer for whoever gets sent up." },
+  { id: 'n8', title: 'Checkpoint Delta order', text: "PRIORITY: No civilians past the barrier. Infected or not. Comms gear to be held in secure crate pending extraction. Extraction is... [the rest is burned]" },
+  { id: 'n9', title: 'Raider tally', text: "Hit the trucks on 9 again. Got fuel, two crates of shells. Lost Mikey. The big ones are getting closer to camp. Boss says we move after the next drop." },
+  { id: 'n10', title: 'Child\'s drawing', text: "A crayon picture of a house, a dog and four stick people. One of them has been scribbled out in black." },
+  { id: 'n11', title: 'Mechanic\'s notes', text: "Half these cars just need a battery and some love. Fuel's the problem. Gas station on the hill still has some in the underground tanks if you can get the pump going." },
+  { id: 'n12', title: 'Scientist\'s letter', text: "It isn't a virus in the normal sense. It rewires the host for hunger and sound. Cold slows them. Fire scares them. Noise draws them for kilometres. Tell Haven." },
+  { id: 'n13', title: 'Hunter\'s journal', text: "Wolf packs follow the deer up from the river valley at dusk. Don't fight them in the open. Back against a wall, spear out." },
+  { id: 'n14', title: 'Last will', text: "Whoever finds this, the truck keys are on the hook. She runs if you treat her right. Don't let them take the cabin." },
+  { id: 'n15', title: 'Radio log, Haven', text: "Day 140. Still nothing on the military bands. Marcus says keep trying. Rosa says we're wasting batteries. I think we're the last ones listening." },
+  { id: 'n16', title: 'Bunker 7 duty log', text: "Week 3 underground. Command stopped answering. Lt. Reyes sealed the containment wing after Specimen W broke a cell, says the blast doors hold as long as the generator runs. The fuel runs out Thursday. If you are reading this, the doors are open." },
+  { id: 'n17', title: 'Lab terminal: Specimen W', text: "Subject W shows accelerated tissue growth and pain insensitivity. Strength roughly three times baseline. It does not tire. It remembers faces. Recommend termination. Request denied: Command wants it alive for transport." },
+  { id: 'n18', title: 'Torn evacuation order', text: "...all personnel at Bunker 7 to proceed to Haven Ridge for airlift at 0600. Leave the specimens. Leave the records. Do NOT open containment for any reason..." },
+  { id: 'n16', title: 'Torn poster', text: "STAY CALM. STAY HOME. HELP IS ON THE WAY. - Office of Emergency Management" },
+];
+// Survivors you can rescue; each one joins Haven and offers a service
+export const SURVIVORS = [
+  { id: 'dale', name: 'Dale', role: 'Mechanic', perk: 'mechanic', look: { shirt: 0x5a4a3a, pants: 0x2a3a5a, hat: 'cap', beard: true, hair: 0x4a3a2a }, line: 'Got a car that needs fixing? I can work miracles with scrap.' },
+  { id: 'nina', name: 'Nina', role: 'Gunsmith', perk: 'gunsmith', look: { shirt: 0x3a3a3a, pants: 0x2a2a2a, jacket: 0x4a4a3a, hair: 0x1a1a1a }, line: 'Bring me scrap and I\'ll keep you loaded.' },
+  { id: 'abel', name: 'Abel', role: 'Farmer', perk: 'farmer', look: { shirt: 0x7a6a4a, pants: 0x3a4a5a, hat: 'cap', hair: 0x8a8a7a }, line: 'I\'ll get crops going. You\'ll find food in the camp crate every morning.' },
+  { id: 'june', name: 'June', role: 'Medic', perk: 'medic', look: { shirt: 0xd8d8d0, pants: 0x4a5a6a, hair: 0x6a3a1a }, line: 'I\'ll put together medical supplies for the camp crate.' },
+  { id: 'otto', name: 'Otto', role: 'Hunter', perk: 'hunter', look: { shirt: 0x4a5a3a, pants: 0x3a3a2a, jacket: 0x5a4a2a, beard: true, hair: 0x6a5a4a }, line: 'I know these woods. I trade in hides and meat.' },
+  { id: 'priya', name: 'Priya', role: 'Scout', perk: 'scout', look: { shirt: 0x3a4a5a, pants: 0x2a2a3a, hair: 0x1a0a05 }, line: 'I\'ve mapped this whole valley. Here, take my notes.' },
+  { id: 'sam', name: 'Sam', role: 'Engineer', perk: 'engineer', look: { shirt: 0xb08030, pants: 0x3a3a44, hat: 'hard_hat', hair: 0x3a2a1a }, line: 'I can teach you a thing or two about building. And I\'ll keep Haven\'s walls standing.' },
+  { id: 'rita', name: 'Rita', role: 'Cook', perk: 'cook', look: { shirt: 0x8a3a3a, pants: 0x3a3a3a, hair: 0x9a6a3a }, line: 'Nobody survives on cold beans. I\'ll leave hot meals in the crate.' },
+];
+// Bounty board templates (refreshed each morning)
+export const BOUNTIES = [
+  { t: 'hunt', target: 'wolf', n: [3, 5], label: (n) => `Hunt ${n} wolves`, reward: [30, 50] },
+  { t: 'hunt', target: 'deer', n: [2, 4], label: (n) => `Hunt ${n} deer`, reward: [18, 30] },
+  { t: 'hunt', target: 'boar', n: [2, 3], label: (n) => `Hunt ${n} wild boars`, reward: [22, 36] },
+  { t: 'kill', target: 'infected', n: [10, 20], label: (n) => `Kill ${n} infected`, reward: [25, 50] },
+  { t: 'kill', target: 'bandit', n: [3, 6], label: (n) => `Kill ${n} raiders`, reward: [40, 70] },
+  { t: 'deliver', target: 'leather', n: [5, 8], label: (n) => `Deliver ${n} hide`, reward: [20, 35] },
+  { t: 'deliver', target: 'cooked_fish', n: [3, 5], label: (n) => `Deliver ${n} grilled fish`, reward: [18, 30] },
+  { t: 'deliver', target: 'metal', n: [10, 20], label: (n) => `Deliver ${n} metal`, reward: [25, 45] },
+  { t: 'deliver', target: 'electronics', n: [2, 4], label: (n) => `Deliver ${n} electronics`, reward: [30, 50] },
+  { t: 'deliver', target: 'iron_ore', n: [12, 20], label: (n) => `Deliver ${n} iron ore`, reward: [20, 35] },
+  { t: 'airdrop', target: null, n: [1, 1], label: () => 'Loot a supply airdrop', reward: [35, 55] },
+  { t: 'rescue', target: null, n: [1, 1], label: () => 'Rescue a survivor', reward: [40, 60] },
+];
+
 export const TRADES = [ // rosa: buy items for scrap
   { item: 'canned_food', qty: 2, price: 8 }, { item: 'clean_water', qty: 2, price: 6 }, { item: 'bandage', qty: 3, price: 10 },
   { item: 'arrow', qty: 10, price: 12 }, { item: 'rope', qty: 3, price: 6 }, { item: 'metal', qty: 5, price: 20 }, { item: 'leather', qty: 3, price: 15 },
   { item: 'electronics', qty: 1, price: 25 }, { item: 'antibiotics', qty: 1, price: 18 }, { item: 'ammo', qty: 6, price: 30 },
-  { item: 'charcoal', qty: 5, price: 6 }, { item: 'chemicals', qty: 2, price: 14 }, { item: 'potato', qty: 3, price: 5 }, { item: 'hide_jacket', qty: 1, price: 40 },
+  { item: 'charcoal', qty: 5, price: 6 }, { item: 'chemicals', qty: 2, price: 14 }, { item: 'potato', qty: 3, price: 5 }, { item: 'hide_jacket', qty: 1, price: 40 }, { item: 'gas_can', qty: 1, price: 18 }, { item: 'bolt', qty: 10, price: 14 },
 ];
-export const SELLS = { cloth: 1, leather: 3, raw_meat: 2, cooked_meat: 3, berries: 1, mushroom: 1, metal: 3, electronics: 10, chemicals: 4, duct_tape: 4, iron_ore: 2, charcoal: 1, gunpowder: 3, canned_food: 2 };
+// extra stock unlocked by survivors living at Haven
+export const PERK_TRADES = {
+  mechanic: [{ item: 'engine_parts', qty: 1, price: 14 }, { item: 'gas_can', qty: 2, price: 24 }, { item: 'offroad_tires', qty: 1, price: 45 }, { item: 'big_tank', qty: 1, price: 50 }, { item: 'battery', qty: 2, price: 10 }],
+  gunsmith: [{ item: 'shells', qty: 8, price: 18 }, { item: 'rifle_ammo', qty: 8, price: 24 }, { item: 'ammo', qty: 10, price: 22 }, { item: 'bp_shotgun', qty: 1, price: 60 }, { item: 'crossbow', qty: 1, price: 55 }],
+  hunter: [{ item: 'leather', qty: 4, price: 12 }, { item: 'raw_meat', qty: 3, price: 6 }, { item: 'arrow', qty: 15, price: 12 }],
+};
+export const SELLS = { raw_fish: 2, raw_trout: 3, raw_catfish: 6, cooked_fish: 4, old_boot: 1, cloth: 1, leather: 3, raw_meat: 2, cooked_meat: 3, berries: 1, mushroom: 1, metal: 3, electronics: 10, chemicals: 4, duct_tape: 4, iron_ore: 2, charcoal: 1, gunpowder: 3, canned_food: 2 };

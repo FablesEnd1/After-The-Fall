@@ -3,7 +3,10 @@ import * as THREE from 'three';
 import { CHUNK, WORLD_HALF, WATER_LEVEL, terrainHeight, baseHeight, roadQuery, inZone, segments, roads, buildings, props, riverX } from './worldgen.js';
 import { Simplex, mulberry32, smoothstep, lerp, clamp, hash2 } from './noise.js';
 import { model } from './models.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { treeGeometry, treeMaterials, foliageAlphaFix } from './trees.js';
 import { getTex, mat } from './textures.js';
+import { makeTerrainMaterial, makeTriplanarMaterial, artTex } from './art.js';
 import { makeBox, addCollider, removeCollider } from './collision.js';
 
 const S3 = new Simplex(99);
@@ -24,9 +27,20 @@ function addWind(m, base, amp) {
   return m;
 }
 const treeMat = addWind(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }), 1.8, 0.035);
-const grassMat = addWind(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }), 0.0, 0.25);
+// textured grass cards tinted per instance to match the ground beneath them
+export const grassMat = foliageAlphaFix(addWind(new THREE.MeshStandardMaterial({ map: artTex('grassCard'), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1 }), 0.0, 0.22));
 { const ob = grassMat.onBeforeCompile; grassMat.onBeforeCompile = (sh) => { ob(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', '')); }; }
+let grassGeo = null;
+function grassCardGeo() {
+  if (grassGeo) return grassGeo;
+  const parts = [];
+  for (let k = 0; k < 3; k++) { const g = new THREE.PlaneGeometry(1.1, 0.62); g.translate(0, 0.31, 0); g.rotateY(k * Math.PI / 3); parts.push(g); }
+  grassGeo = mergeGeometries(parts);
+  const n = grassGeo.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
+  return grassGeo;
+}
 const propMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
+const rockMat = makeTriplanarMaterial('rock', 0.45, { vertexColors: true, flat: true });
 export { treeMat, propMat };
 
 // resource node definitions
@@ -59,15 +73,7 @@ export class World {
     this.loadedBuildings = new Map();
     this.loadedProps = new Map();
     this.queue = [];
-    this.terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: getTex('grain'), roughness: 0.95 });
-    this.terrainMat.map.repeat.set(1, 1);
-    this.terrainMat.onBeforeCompile = (sh) => { // world-space detail UVs at two scales
-      sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv = (modelMatrix * vec4(position,1.0)).xz * 0.18;')
-        .replace('void main() {', 'varying vec2 vWXZ;\nvoid main() {').replace('#include <begin_vertex>', '#include <begin_vertex>\n vWXZ = (modelMatrix * vec4(position,1.0)).xz;');
-      sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying vec2 vWXZ;\nvoid main() {')
-        .replace('#include <map_fragment>', `vec4 t1 = texture2D(map, vMapUv); vec4 t2 = texture2D(map, vWXZ * 0.023);
-          diffuseColor.rgb *= mix(vec3(1.0), t1.rgb * t2.rgb * 1.55, 0.85);`);
-    };
+    this.terrainMat = makeTerrainMaterial();
     this.roadMat = mat('asphalt');
     this.buildWater();
     this.center = { cx: 1e9, cz: 1e9 };
@@ -130,6 +136,7 @@ export class World {
     this.queue.forEach(j => { const ch = this.chunks.get(j.key); j.d = ch ? ch.ring : 99; });
     this.queue.sort((a, b) => a.d - b.d);
   }
+  rebuildVegetation() { for (const ch of this.chunks.values()) { ch.vl = -1; } this.center = { cx: 1e9, cz: 1e9 }; }
   forceLoadAround(px, pz) {
     this.center = { cx: Math.floor(px / CHUNK), cz: Math.floor(pz / CHUNK) };
     this.refreshWanted();
@@ -158,33 +165,26 @@ export class World {
   }
 
   // ---------- Terrain ----------
-  terrainColor(x, z, h, slope, out) {
+  // per-vertex terrain description: grass tint (rgb multiplier) + layer weights (dirt, rock, sand, snow)
+  terrainLayers(x, z, h, slope, tint, splat) {
     const n = S3.noise(x * 0.01, z * 0.01) * 0.5 + S3.noise(x * 0.05, z * 0.05) * 0.25;
     const dry = smoothstep(-0.3, 0.6, S3.noise(x * 0.002 + 40, z * 0.002));
     const forest = forestDensity(x, z);
-    // grass
-    let r = lerp(0.24, 0.42, dry) + n * 0.05, g = lerp(0.36, 0.38, dry) + n * 0.05, b = lerp(0.14, 0.18, dry);
-    // forest floor
-    r = lerp(r, 0.25, forest * 0.6); g = lerp(g, 0.25, forest * 0.6); b = lerp(b, 0.13, forest * 0.6);
-    // altitude
-    const alpine = smoothstep(55, 90, h + n * 10);
-    r = lerp(r, 0.38, alpine); g = lerp(g, 0.37, alpine); b = lerp(b, 0.33, alpine);
-    // rock on slopes
-    const rock = smoothstep(0.42, 0.62, slope + n * 0.08);
-    r = lerp(r, 0.42, rock); g = lerp(g, 0.4, rock); b = lerp(b, 0.37, rock);
-    // snow
-    const snow = smoothstep(105, 125, h + n * 12) * (1 - rock * 0.7);
-    r = lerp(r, 0.9, snow); g = lerp(g, 0.92, snow); b = lerp(b, 0.95, snow);
-    // shore & riverbed
-    const shore = smoothstep(2.2, 0.6, h);
-    r = lerp(r, 0.42, shore); g = lerp(g, 0.38, shore); b = lerp(b, 0.28, shore);
-    const bed = smoothstep(0, -2, h);
-    r = lerp(r, 0.22, bed); g = lerp(g, 0.2, bed); b = lerp(b, 0.16, bed);
-    // road shoulders & lots
+    // grass hue: lush green -> dry olive; forests darker
+    let r = lerp(0.9, 1.25, dry), g = lerp(0.98, 0.95, dry), b = lerp(0.85, 0.75, dry);
+    const fd = 1 - forest * 0.28; r *= fd; g *= fd; b *= fd * 0.95;
+    tint[0] = r + n * 0.08; tint[1] = g + n * 0.08; tint[2] = b + n * 0.04;
+    const alpine = smoothstep(55, 95, h + n * 10);
+    const rock = Math.min(1, smoothstep(0.36, 0.58, slope + n * 0.1) + alpine * 0.55);
+    const snow = smoothstep(100, 122, h + n * 12) * (1 - smoothstep(0.45, 0.7, slope) * 0.8);
+    const sand = smoothstep(2.4, 0.8, h) * (1 - rock);
+    let dirt = Math.max(forest * 0.35 * (0.6 + n), smoothstep(0, -2, h) * 0.9);
     const rq = roadQuery(x, z);
-    if (rq.seg) { const s = smoothstep(4, 0.5, rq.dist) * (rq.seg.bridge ? 0 : 1); r = lerp(r, 0.36, s); g = lerp(g, 0.32, s); b = lerp(b, 0.26, s); }
-    if (inZone(x, z, 0.5)) { r = lerp(r, 0.33, 0.6); g = lerp(g, 0.31, 0.6); b = lerp(b, 0.22, 0.6); }
-    out[0] = r; out[1] = g; out[2] = b;
+    if (rq.seg && !rq.seg.bridge) dirt = Math.max(dirt, smoothstep(4, 0.8, rq.dist) * 0.95);
+    if (inZone(x, z, 0.5)) dirt = Math.max(dirt, 0.6 + n * 0.3);
+    // normalise so weights never exceed 1 in total
+    let tot = dirt + rock + sand + snow; const k = tot > 1 ? 1 / tot : 1;
+    splat[0] = dirt * k; splat[1] = rock * k; splat[2] = sand * k; splat[3] = snow * k;
   }
   buildTerrain(cx, cz, seg) {
     const size = CHUNK, step = size / seg;
@@ -195,8 +195,8 @@ export class World {
     for (let j = -1; j <= n; j++) for (let i = -1; i <= n; i++) H[(j + 1) * (n + 2) + (i + 1)] = terrainHeight(ox + i * step, oz + j * step);
     const hAt = (i, j) => H[(j + 1) * (n + 2) + (i + 1)];
     const vcount = n * n + 4 * n; // + skirts
-    const pos = new Float32Array(vcount * 3), nor = new Float32Array(vcount * 3), col = new Float32Array(vcount * 3);
-    const c3 = [0, 0, 0];
+    const pos = new Float32Array(vcount * 3), nor = new Float32Array(vcount * 3), col = new Float32Array(vcount * 3), spl = new Float32Array(vcount * 4);
+    const c3 = [0, 0, 0], s4 = [0, 0, 0, 0];
     let v = 0;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const x = ox + i * step, z = oz + j * step, h = hAt(i, j);
@@ -204,8 +204,9 @@ export class World {
       let nx = -dx, ny = 2 * step, nz = -dz; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
       pos[v * 3] = i * step; pos[v * 3 + 1] = h; pos[v * 3 + 2] = j * step;
       nor[v * 3] = nx; nor[v * 3 + 1] = ny; nor[v * 3 + 2] = nz;
-      this.terrainColor(x, z, h, 1 - ny, c3);
+      this.terrainLayers(x, z, h, 1 - ny, c3, s4);
       col[v * 3] = c3[0]; col[v * 3 + 1] = c3[1]; col[v * 3 + 2] = c3[2];
+      spl[v * 4] = s4[0]; spl[v * 4 + 1] = s4[1]; spl[v * 4 + 2] = s4[2]; spl[v * 4 + 3] = s4[3];
       v++;
     }
     const idx = [];
@@ -225,7 +226,7 @@ export class World {
       const src = j * n + i;
       if (v >= vcount) break;
       pos[v * 3] = pos[src * 3]; pos[v * 3 + 1] = pos[src * 3 + 1] - 3; pos[v * 3 + 2] = pos[src * 3 + 2];
-      nor.set(nor.subarray(src * 3, src * 3 + 3), v * 3); col.set(col.subarray(src * 3, src * 3 + 3), v * 3);
+      nor.set(nor.subarray(src * 3, src * 3 + 3), v * 3); col.set(col.subarray(src * 3, src * 3 + 3), v * 3); spl.set(spl.subarray(src * 4, src * 4 + 4), v * 4);
       edgeIdx.push([src, v]); v++;
     }
     for (let k = 0; k < edgeIdx.length - 1; k++) {
@@ -237,7 +238,8 @@ export class World {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('tint', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('splat', new THREE.BufferAttribute(spl, 4));
     geo.setIndex(idx);
     geo.computeBoundingSphere(); geo.computeBoundingBox();
     const m = new THREE.Mesh(geo, this.terrainMat);
@@ -349,19 +351,27 @@ export class World {
     for (const type in byType) {
       const list = byType[type];
       const def = NODE_DEFS[type];
-      const isTree = def.kind === 'tree' || type === 'bush' || type === 'berrybush';
-      const im = new THREE.InstancedMesh(model(def.model, lod), isTree ? treeMat : propMat, list.length);
-      im.castShadow = vl === 0 || (vl === 1 && def.kind === 'tree');
-      im.receiveShadow = vl === 0;
-      list.forEach((n, i) => {
-        n.mesh = im; n.mi = i;
-        const dead = this.isDepleted(n.id);
-        q.setFromAxisAngle(up, n.rot); sc.setScalar(dead ? 0 : n.s); p.set(n.x, n.y - 0.15, n.z);
-        im.setMatrixAt(i, m4.compose(p, q, sc));
-      });
-      im.instanceMatrix.needsUpdate = true;
-      im.computeBoundingSphere();
-      this.scene.add(im); ch.meshes.push(im);
+      const foliage = def.kind === 'tree' || type === 'bush' || type === 'berrybush';
+      const mk = (geo, mat) => {
+        const im = new THREE.InstancedMesh(geo, mat, list.length);
+        im.castShadow = vl === 0 || (vl === 1 && def.kind === 'tree');
+        im.receiveShadow = vl <= 1;
+        list.forEach((n, i) => {
+          const dead = this.isDepleted(n.id);
+          q.setFromAxisAngle(up, n.rot); sc.setScalar(dead ? 0 : n.s); p.set(n.x, n.y - 0.15, n.z);
+          im.setMatrixAt(i, m4.compose(p, q, sc));
+        });
+        im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere();
+        this.scene.add(im); ch.meshes.push(im);
+        return im;
+      };
+      let im, im2 = null;
+      if (foliage) {
+        const tg = treeGeometry(type, lod), tm = treeMaterials(type);
+        im = mk(tg.trunk, tm.bark); im2 = mk(tg.leaves, tm.leaves);
+        if (type === 'berrybush' && vl === 0) { const b = mk(model('berrydots'), propMat); list.forEach(n => n.mesh3 = b); }
+      } else im = mk(model(def.model, lod), type === 'rock' || type === 'ore' ? rockMat : propMat);
+      list.forEach((n, i) => { n.mesh = im; n.mesh2 = im2; n.mi = i; });
       // stumps for trees
       if (def.kind === 'tree' && vl === 0) {
         const st = new THREE.InstancedMesh(model('stump'), propMat, list.length);
@@ -389,27 +399,36 @@ export class World {
     const rng = mulberry32(ch.cx * 1013 + ch.cz * 7919 + 17);
     const x0 = ch.cx * CHUNK, z0 = ch.cz * CHUNK;
     const pts = [];
-    const N = 2600;
+    const N = Math.round(5200 * (this.game.settings.grass ?? 1)), t3 = [0, 0, 0], s4 = [0, 0, 0, 0];
+    if (!N) return;
     for (let k = 0; k < N; k++) {
       const x = x0 + rng() * CHUNK, z = z0 + rng() * CHUNK;
       const r = rng(), s = rng();
       const fd = forestDensity(x, z);
-      if (r < fd * 0.55) continue;
+      if (r < fd * 0.6) continue;
       const h = terrainHeight(x, z);
-      if (h < 1.5 || h > 75) continue;
-      const rq = roadQuery(x, z); if (rq.dist < 0.6) continue;
+      if (h < 1.2 || h > 80) continue;
+      const rq = roadQuery(x, z); if (rq.dist < 1.2) continue;
       if (inZone(x, z, 0.5)) continue;
-      pts.push(x, h, z, s);
+      const e = 1.0, sl = Math.abs(terrainHeight(x + e, z) - terrainHeight(x - e, z)) + Math.abs(terrainHeight(x, z + e) - terrainHeight(x, z - e));
+      this.terrainLayers(x, z, h, Math.min(1, sl * 0.45), t3, s4);
+      if (s4[0] + s4[1] + s4[2] + s4[3] > 0.55 + s * 0.3) continue; // no grass on rock, sand, snow or dirt
+      pts.push(x, h, z, s, t3[0], t3[1], t3[2]);
     }
-    const count = pts.length / 4;
+    const count = pts.length / 7;
     if (!count) return;
-    const im = new THREE.InstancedMesh(model('grass'), grassMat, count);
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), sc = new THREE.Vector3();
+    const im = new THREE.InstancedMesh(grassCardGeo(), grassMat, count);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color();
     for (let i = 0; i < count; i++) {
-      q.setFromAxisAngle(up, pts[i * 4 + 3] * 6.28); const s = 0.6 + pts[i * 4 + 3] * 0.5; sc.set(s * 1.3, s * (0.7 + pts[i * 4 + 3] * 0.4), s * 1.3);
-      p.set(pts[i * 4], pts[i * 4 + 1] - 0.05, pts[i * 4 + 2]);
+      const o = i * 7, s = pts[o + 3];
+      q.setFromAxisAngle(up, s * 6.28 * 7); const k = 0.75 + s * 0.6; sc.set(k, k * (0.75 + ((s * 13) % 1) * 0.6), k);
+      p.set(pts[o], pts[o + 1] - 0.04, pts[o + 2]);
       im.setMatrixAt(i, m4.compose(p, q, sc));
+      // grass colour follows the ground tint, with a little per-clump variation
+      const v = 0.78 + ((s * 7.3) % 1) * 0.3; c.setRGB(pts[o + 4] * v * 0.82, pts[o + 5] * v * 0.82, pts[o + 6] * v * 0.75);
+      im.setColorAt(i, c);
     }
+    im.instanceColor.needsUpdate = true;
     im.computeBoundingSphere(); im.receiveShadow = false;
     this.scene.add(im); ch.meshes.push(im);
   }
@@ -418,13 +437,13 @@ export class World {
     ch.meshes = null;
     if (ch.colliders) for (const c of ch.colliders) removeCollider(c);
     ch.colliders = null;
-    if (ch.nodeList) for (const n of ch.nodeList) { n.mesh = null; n.stump = null; n.col = null; }
+    if (ch.nodeList) for (const n of ch.nodeList) { n.mesh = null; n.mesh2 = null; n.mesh3 = null; n.stump = null; n.col = null; }
     if (removeNodes && ch.nodeList) { for (const n of ch.nodeList) this.nodes.delete(n.id); ch.nodeList = null; }
   }
   isDepleted(id) { return this.depleted[id] !== undefined; }
   setNodeVisible(n, vis) {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), n.rot);
-    if (n.mesh) { n.mesh.setMatrixAt(n.mi, m4.compose(new THREE.Vector3(n.x, n.y - 0.15, n.z), q, new THREE.Vector3().setScalar(vis ? n.s : 0))); n.mesh.instanceMatrix.needsUpdate = true; }
+    for (const mm of [n.mesh, n.mesh2, n.mesh3]) if (mm) { mm.setMatrixAt(n.mi, m4.compose(new THREE.Vector3(n.x, n.y - 0.15, n.z), q, new THREE.Vector3().setScalar(vis ? n.s : 0))); mm.instanceMatrix.needsUpdate = true; }
     if (n.stump) { n.stump.setMatrixAt(n.mi, m4.compose(new THREE.Vector3(n.x, n.y - 0.1, n.z), q, new THREE.Vector3().setScalar(vis ? 0 : n.s))); n.stump.instanceMatrix.needsUpdate = true; }
     if (!vis && n.col) { removeCollider(n.col); n.col = null; }
     if (vis && !n.col && n.def.col && n.mesh) {

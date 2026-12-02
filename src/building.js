@@ -1,5 +1,6 @@
 // Base building: placement preview, sockets/snapping, rotation, collision checks, construction, persistence
 import * as THREE from 'three';
+import { growMinutes } from './env.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BUILDABLES, ITEMS } from './data.js';
 import { boxGeo, mat } from './textures.js';
@@ -339,9 +340,9 @@ export class Building {
     const d = p.data;
     if (!d.crop) return 'Plant Seeds (potato / berries)';
     const pr = this.growth(p);
-    return pr >= 1 ? `Harvest ${ITEMS[d.crop].name}` : `Growing ${ITEMS[d.crop].name} (${Math.floor(pr * 100)}%)`;
+    return pr >= 1 ? `Harvest ${ITEMS[d.crop].name}` : `${this.game.env.season() === 3 ? 'Dormant for winter' : 'Growing'}: ${ITEMS[d.crop].name} (${Math.floor(pr * 100)}%)`;
   }
-  growth(p) { return Math.min(1, (this.game.state.time - p.data.planted) / (p.data.fert ? 120 : 240)); }
+  growth(p) { return Math.min(1, growMinutes(p.data.planted, this.game.state.time) / (p.data.fert ? 120 : 240)); }
   usePlanter(p) {
     const g = this.game, d = p.data;
     if (!d.crop) {

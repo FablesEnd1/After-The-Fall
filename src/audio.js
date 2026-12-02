@@ -34,6 +34,22 @@ export class Audio {
     this.windLoop.f.frequency.setTargetAtTime(300 + wind * 300, t, 0.5);
     this.nightLoop.g.gain.setTargetAtTime((1 - day) * (1 - rain) * 0.012, t, 1);
   }
+  engine(on) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    if (on && !this.eng) {
+      const o1 = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+      o1.type = 'sawtooth'; o2.type = 'square'; o1.frequency.value = 40; o2.frequency.value = 20; f.type = 'lowpass'; f.frequency.value = 420; g.gain.value = 0;
+      o1.connect(f); o2.connect(f); f.connect(g); g.connect(this.master); o1.start(); o2.start();
+      g.gain.setTargetAtTime(0.09, t, 0.2); this.eng = { o1, o2, f, g };
+      this.noiseHit(300, 0.4, 0.3, 'lowpass');
+    } else if (!on && this.eng) { const e = this.eng; e.g.gain.setTargetAtTime(0, t, 0.15); setTimeout(() => { e.o1.stop(); e.o2.stop(); }, 600); this.eng = null; }
+  }
+  engineSet(rpm, thr) {
+    if (!this.eng) return; const t = this.ctx.currentTime, f = 38 + rpm * 110 + thr * 12;
+    this.eng.o1.frequency.setTargetAtTime(f, t, 0.08); this.eng.o2.frequency.setTargetAtTime(f / 2, t, 0.08);
+    this.eng.f.frequency.setTargetAtTime(300 + rpm * 900 + thr * 300, t, 0.1); this.eng.g.gain.setTargetAtTime(0.07 + thr * 0.05 + rpm * 0.03, t, 0.1);
+  }
   setVolume(v) { this.vol = v; if (this.master) this.master.gain.value = v; }
   env(g, t, a, d, peak) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
   noiseHit(freq, dur, vol, type = 'bandpass', q = 1, out) {
@@ -85,6 +101,8 @@ export class Audio {
       case 'bow': this.tone(300, 0.15, 0.2 * vol, 'triangle', 0.5, out); this.noiseHit(2000, 0.12, 0.15 * vol, 'highpass', 1, out); break;
       case 'thunder': { const c = this.ctx, t = c.currentTime; const s = c.createBufferSource(); s.buffer = this.brown; const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1.2, t + 0.1); g.gain.exponentialRampToValueAtTime(0.0001, t + 3.5); const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 300; s.connect(f); f.connect(g); g.connect(this.master); s.start(t); s.stop(t + 4); break; }
       case 'treefall': this.noiseHit(200, 1.0, 0.6 * vol, 'lowpass', 1, out); break;
+      case 'whiz': this.noiseHit(3500, 0.12, 0.2 * vol, 'bandpass', 6, out); break;
+      case 'horn': this.tone(392, 0.45, 0.25, 'square', 1, out); this.tone(494, 0.45, 0.18, 'square', 1, out); break;
       case 'levelup': [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, 0.25, 0.15, 'triangle'), i * 110)); break;
       case 'quest': [392, 523, 659].forEach((f, i) => setTimeout(() => this.tone(f, 0.3, 0.15, 'sine'), i * 150)); break;
       case 'break': this.noiseHit(500, 0.3, 0.5 * vol, 'bandpass', 1, out); this.tone(300, 0.2, 0.15, 'square', 0.4, out); break;

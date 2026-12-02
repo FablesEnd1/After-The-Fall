@@ -25,8 +25,8 @@ export function baseHeight(x, z) {
   const rx = riverX(z), rw = riverWidth(z), dist = Math.abs(x - rx);
   const v = smoothstep(rw + 80, rw + 5, dist);
   h = lerp(h, Math.min(h, 3.5), v * 0.85);
-  const bed = smoothstep(rw + 5, rw - 5, dist);
-  h = lerp(h, -3.2, bed);
+  const bed = smoothstep(rw + 16, rw - 5, dist);
+  h = lerp(h, -3.2, bed * bed * (1.6 - 0.6 * bed));
   // lake
   const ld = Math.hypot(x - LAKE.x, z - LAKE.z);
   h = lerp(h, Math.min(h, 3), smoothstep(LAKE.r + 70, LAKE.r, ld) * 0.9);
@@ -215,6 +215,10 @@ export const LOCATIONS = [
   { id: 'lake', name: 'Silver Lake', x: LAKE.x, z: LAKE.z, r: 140, danger: 1 },
   { id: 'bridge', name: 'Iron Bridge', x: 300, z: 50, r: 60, danger: 1 },
   { id: 'quarry', name: 'Old Quarry', x: 720, z: -120, r: 90, danger: 2 },
+  { id: 'raiders_east', name: 'Raider Outpost', x: 520, z: -330, r: 45, danger: 3, bandits: true },
+  { id: 'raiders_south', name: 'Hollow Pines Camp', x: -420, z: 580, r: 45, danger: 3, bandits: true },
+  { id: 'raiders_hwy', name: 'Highway Blockade', x: -340, z: -30, r: 40, danger: 3, bandits: true },
+  { id: 'bunker', name: 'Bunker 7', x: 430, z: -560, r: 28, danger: 3 },
 ];
 export const buildings = [];
 
@@ -225,6 +229,7 @@ const TYPES = {
   garage:  { w: 8, d: 7, loot: 'garage' },
   shop:    { w: 12, d: 10, loot: 'kitchen' },
   ruin:    { w: 9, d: 9, loot: 'house' },
+  motel:   { w: 18, d: 8, loot: 'house' },
 };
 
 function lotFree(x, z, w, d, rot) {
@@ -295,6 +300,7 @@ export function generateWorld() {
   placeSpecial('ranger', -185, -505, 0.4, { w: 10, d: 8, loot: 'camping', quest: 'radio_manual' });
   placeSpecial('military', 760, -405, 0.15, { w: 50, d: 40, loot: 'military', quest: 'transmitter_parts' });
   placeSpecial('tower', -350, -905, 0.2, { w: 22, d: 22, loot: null });
+  for (const id of ['raiders_east', 'raiders_south', 'raiders_hwy']) { const l = LOCATIONS.find(l => l.id === id); placeSpecial('banditcamp', l.x, l.z, (l.x * 0.01) % 3, { w: 34, d: 30, loot: 'raiders', camp: id }); }
   placeSpecial('gas', 40, -10, Math.PI * 0.05 + Math.PI, { w: 16, d: 12, loot: 'garage' });
   placeSpecial('quarry_shed', 735, -150, 1.2, { w: 8, d: 7, loot: 'garage', type2: 'garage' });
   // towns
@@ -303,6 +309,8 @@ export function generateWorld() {
   townAlongRoad(LOCATIONS[3], rng, ['cabin', 'cabin', 'house'], 9);
   townAlongRoad(LOCATIONS[4], rng, ['ruin', 'ruin', 'house', 'garage'], 12);
   townAlongRoad({ id: 'lake', x: -380, z: 320, r: 70 }, rng, ['cabin', 'cabin'], 4);
+  // two-storey motels on the highway through Millbrook and Ashford
+  townAlongRoad(LOCATIONS[1], rng, ['motel'], 1, 30); townAlongRoad(LOCATIONS[2], rng, ['motel'], 1, 30);
   // scattered farmhouses/cabins along roads
   for (const road of roads) {
     for (let i = 3; i < road.pts.length - 3; i += 1) {

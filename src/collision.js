@@ -43,7 +43,8 @@ export function groundAt(x, y, z, r = 0.3, step = 0.55) {
   query(x, z, r + 1, tmp);
   for (const c of tmp) {
     if (c.noStand) continue;
-    if (c.y1 > y + step) continue;
+    if (!c.ramp && c.y1 > y + step) continue;
+    if (c.ramp && c.y0 > y + step) continue;
     const [lx, lz] = toLocal(c, x, z);
     if (Math.abs(lx) <= c.hx + r * 0.5 && Math.abs(lz) <= c.hz + r * 0.5) {
       let top = c.y1;

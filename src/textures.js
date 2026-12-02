@@ -158,6 +158,8 @@ export function mat(name) {
     case 'stonewall': m = std({ map: getTex('stonewall'), roughness: 0.95 }); break;
     case 'metal': m = std({ map: getTex('metal'), roughness: 0.6, metalness: 0.4 }); break;
     case 'rust': m = std({ map: getTex('metal'), color: 0xa07050, roughness: 0.8, metalness: 0.3 }); break;
+    case 'trim': m = std({ map: getTex('planks'), color: 0xe0dccf, roughness: 0.8 }); break;
+    case 'trimDark': m = std({ map: getTex('planks'), color: 0x5a4a3a, roughness: 0.85 }); break;
     case 'floor': m = std({ map: getTex('planks'), color: 0x9a8070, roughness: 0.8 }); break;
     case 'interior': m = std({ color: 0xb8b0a0, map: getTex('concrete'), roughness: 0.95 }); break;
     case 'glass': m = new THREE.MeshStandardMaterial({ color: 0x223038, roughness: 0.1, metalness: 0.6, transparent: true, opacity: 0.55 }); break;

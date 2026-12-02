@@ -30,7 +30,13 @@ for (const q of QUESTS) for (const id of Object.keys(q.reward.items)) base.add(i
 for (const t of TRADES) base.add(t.item);
 ['medical_supplies', 'radio_manual', 'transmitter_parts'].forEach((id) => base.add(id)); // quest containers
 const have = new Set(base); let grew = true;
-while (grew) { grew = false; for (const r of RECIPES) if (!have.has(r.out) && Object.keys(r.in).every((k) => have.has(k))) { have.add(r.out); grew = true; } }
+// tools that unlock new sources: a fishing rod catches fish
+const TOOL_SOURCES = { fishing_rod: ['raw_fish', 'raw_trout', 'raw_catfish', 'old_boot'] };
+while (grew) {
+  grew = false;
+  for (const r of RECIPES) if (!have.has(r.out) && Object.keys(r.in).every((k) => have.has(k))) { have.add(r.out); grew = true; }
+  for (const t in TOOL_SOURCES) if (have.has(t)) for (const id of TOOL_SOURCES[t]) if (!have.has(id)) { have.add(id); grew = true; }
+}
 const unreachable = RECIPES.filter((r) => !have.has(r.out)).map((r) => r.out);
 check('every craftable item is reachable from gatherable resources', unreachable.length === 0, unreachable.join(', '));
 const selfRef = RECIPES.filter((r) => r.in[r.out]).map((r) => r.out);

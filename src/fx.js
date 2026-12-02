@@ -29,6 +29,12 @@ export class FX {
   }
   dust(p, n = 20) { for (let i = 0; i < n; i++) this.burst({ x: p.x + (Math.random() - 0.5) * 3, y: p.y, z: p.z + (Math.random() - 0.5) * 3 }, 0x9a8a70, 1, 1.5, 1.2); }
   muzzle(p) { this.burst(p, 0xffd080, 8, 3, 0.15); const l = new THREE.PointLight(0xffc070, 30, 10); l.position.copy(p); this.game.scene.add(l); setTimeout(() => this.game.scene.remove(l), 60); }
+  tracer(a, b) {
+    const geo = new THREE.BufferGeometry().setFromPoints([a.clone(), b.clone()]);
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xffe0a0, transparent: true, opacity: 0.9 }));
+    line.frustumCulled = false; this.game.scene.add(line);
+    this.anim(0.08, (t) => { line.material.opacity = 0.9 * (1 - t / 0.08); }, () => { this.game.scene.remove(line); geo.dispose(); });
+  }
   arrow(origin, dir, speed, dmg) {
     const m = new THREE.Mesh(this.arrowGeo, this.arrowMat); m.position.copy(origin); m.castShadow = true;
     this.game.scene.add(m);
@@ -36,7 +42,8 @@ export class FX {
   }
   fallTree(node) {
     const geo = node.mesh?.geometry; if (!geo) return;
-    const m = new THREE.Mesh(geo, node.mesh.material); m.castShadow = true;
+    const m = new THREE.Group();
+    for (const src of [node.mesh, node.mesh2]) if (src) { const part = new THREE.Mesh(src.geometry, src.material); part.castShadow = true; m.add(part); }
     const pivot = new THREE.Group(); pivot.position.set(node.x, node.y - 0.15, node.z); pivot.add(m);
     m.scale.setScalar(node.s); m.rotation.y = node.rot;
     const p = this.game.player.pos; const ax = Math.atan2(node.x - p.x, node.z - p.z);
